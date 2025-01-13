@@ -1,7 +1,11 @@
 image: "rust:latest" # Use custom Rust image with docker installed
 
 services:
-  - docker:dind  # Enable Docker-in-Docker service
+  - name: docker:dind  # Enable Docker-in-Docker service
+    alias: docker
+
+variables:
+  DOCKER_HOST: tcp://docker:2375/  # Set Docker host to the service address
 
 stages:  # Define the pipeline stages
   - lint
