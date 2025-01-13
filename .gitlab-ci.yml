@@ -1,4 +1,4 @@
-image: "rust:latest"
+image: "fm822/segp_blockchain_fun_and_profit:rust-docker-build-latest" # Use custom Rust image with docker installed
 
 stages:  # Define the pipeline stages
   - lint
