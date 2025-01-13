@@ -1,0 +1,21 @@
+use actix_web::web;
+use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse};
+use std::sync::Arc;
+use crate::graphql::schema::AppSchema;
+
+/// Handles incoming GraphQL requests.
+/// Passes the request to the schema for execution and returns the response.
+pub async fn graphql_handler(
+    schema: web::Data<Arc<AppSchema>>,
+    req: GraphQLRequest,
+) -> GraphQLResponse {
+    // Extract and log the request body as a string without consuming req
+    if let Ok(body) = serde_json::to_string(&req.0) {
+        println!("Received GraphQL request: {}", body);
+    } else {
+        println!("Failed to serialize GraphQL request");
+    }
+
+    // Pass the original request to the schema
+    schema.execute(req.into_inner()).await.into()
+}
