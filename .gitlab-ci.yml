@@ -20,6 +20,9 @@ cache:
 lint:
   stage: lint
   script:
+    # Ensure rustfmt and clippy are installed
+    - rustup component add rustfmt
+    - rustup component add clippy
     # Check code formatting
     - cargo fmt --all -- --check
     # Run Clippy (Rust linter)
