@@ -1,0 +1,51 @@
+image: "rust:latest"
+
+stages:  # Define the pipeline stages
+  - lint
+  - build
+  - test
+  - deploy
+
+# Cache Rust dependencies and target directory
+cache:
+  key:
+      files:
+          - Cargo.lock
+          - Cargo.toml
+  paths:
+    - target
+    - ~/.cargo
+
+# Lint and Format Checker
+lint:
+  stage: lint
+  script:
+    # Check code formatting
+    - cargo fmt --all -- --check
+    # Run Clippy (Rust linter)
+    - cargo clippy --all-targets --all-features -- -D warnings
+
+build:
+  stage: build
+  script:
+    - cargo build --verbose  # Build the project
+  artifacts:
+    paths:
+      - target/debug
+  dependencies:
+    - lint
+
+test:
+  stage: test
+  script:
+    - cargo test --workspace --verbose  # Run tests for the entire workspace
+  dependencies:
+    - build  # Ensure the build stage has completed successfully
+
+deploy:
+  stage: deploy
+  script: echo "No deployment script just yet!"
+  environment: production
+  when: manual  # Allow manual execution of the deployment job
+  only:
+    - main  # Run deployment only when we push to main
