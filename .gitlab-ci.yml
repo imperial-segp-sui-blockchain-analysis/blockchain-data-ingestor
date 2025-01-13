@@ -53,6 +53,7 @@ deploy:
   stage: deploy
   script:
     - echo "No deployment script just yet!"
+    - apt-get update && apt-get install -y docker.io  # Install Docker
     - docker --version  # Check Docker version
   environment: production
   when: manual  # Allow manual execution of the deployment job
