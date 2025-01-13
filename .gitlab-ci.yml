@@ -51,4 +51,4 @@ deploy:
   environment: production
   when: manual  # Allow manual execution of the deployment job
   only:
-    - main  # Run deployment only when we push to main
+    - master  # Run deployment only when we push to master
