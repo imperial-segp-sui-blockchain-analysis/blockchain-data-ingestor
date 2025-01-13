@@ -1,4 +1,4 @@
-image: "rust:latest" # Use custom Rust image with docker installed
+image: "fm822/segp_blockchain_fun_and_profit:rust-docker-build-latest" # Use custom Rust image with docker installed
 
 services:
   - name: docker:dind  # Enable Docker-in-Docker service
@@ -53,7 +53,6 @@ deploy:
   stage: deploy
   script:
     - echo "No deployment script just yet!"
-    - apt-get update && apt-get install -y docker.io  # Install Docker
     - docker --version  # Check Docker version
   environment: production
   when: manual  # Allow manual execution of the deployment job
