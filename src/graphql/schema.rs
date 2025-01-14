@@ -1,24 +1,25 @@
 use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
+use crate::rpc::sui_rpc::fetch_checkpoint;
+use crate::graphql::types::sui::GraphQLSuiCheckpoint;
 
-/// Root object for GraphQL queries.
-/// This struct defines all the queries that can be made to the API.
 #[derive(Default)]
 pub struct QueryRoot;
 
 #[Object]
 impl QueryRoot {
-    /// A sample query to test the GraphQL API.
-    /// Returns a static greeting message.
     async fn hello(&self) -> &str {
         "Hello, SUI Blockchain!"
     }
 
-    /// Placeholder function for querying SUI account balance.
-    /// Currently, this function sends a request to a dummy endpoint.
-    async fn sui_account_balance(&self, account: String) -> String {
-        println!("Querying balance for account: {}", account);
-        format!("Placeholder balance for account: {}", account)
+    async fn checkpoint(&self, sequence_number: u64, use_testnet: bool) -> GraphQLSuiCheckpoint {
+        let checkpoint = fetch_checkpoint(sequence_number, use_testnet)
+            .await
+            .unwrap();
+        checkpoint.into() // Convert to `GraphQLSuiCheckpoint`
     }
 }
 
 pub type AppSchema = Schema<QueryRoot, EmptyMutation, EmptySubscription>;
+pub fn create_schema() -> AppSchema {
+    Schema::build(QueryRoot, EmptyMutation, EmptySubscription).finish()
+}
