@@ -59,7 +59,8 @@ deploy:
     DOCKER_BUILDKIT: 1
   script:
     - echo "Logging in to Docker registry..."
-    - docker login -u "$DOCKER_USERNAME" -p "$DOCKER_PASSWORD" $DOCKER_REGISTRY
+    - echo $DOCKER_PASSWORD
+    - echo "$DOCKER_PASSWORD" | docker login $DOCKER_REGISTRY -u "$DOCKER_USERNAME" --password-stdin
     - echo "Building Docker image..."
     - docker buildx build -t $DOCKER_IMAGE:$DOCKER_TAG .
     - echo "Image built successfully."
