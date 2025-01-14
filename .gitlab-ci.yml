@@ -9,10 +9,10 @@ variables:
   DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
 
 stages:  # Define the pipeline stages
+  - deplot
   - lint
   - build
   - test
-  - deploy
 
 # Cache Rust dependencies and target directory
 cache:
@@ -52,6 +52,7 @@ test:
 
 deploy:
   stage: deploy
+  image: docker:19.03.13
   variables:
     DOCKER_HOST: "unix:///var/run/docker.sock" # Connect Docker CLI to DinD
     DOCKER_TLS_CERTDIR: ""          # Disable TLS for simplicity
@@ -64,7 +65,7 @@ deploy:
     - echo "Image built successfully."
     - docker push $DOCKER_IMAGE:$DOCKER_TAG
 
-  # environment: production
+  environment: production
   when: manual  # Allow manual execution of the deployment job
   only:
     - master  # Run deployment only when we push to master
