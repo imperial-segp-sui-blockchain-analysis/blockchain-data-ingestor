@@ -1,7 +1,7 @@
+use crate::graphql::schema::AppSchema;
 use actix_web::web;
 use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse};
 use std::sync::Arc;
-use crate::graphql::schema::AppSchema;
 
 /// Handles incoming GraphQL requests.
 /// Passes the request to the schema for execution and returns the response.

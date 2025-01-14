@@ -1,0 +1,60 @@
+image: "fm822/segp_blockchain_fun_and_profit:rust-docker-build-latest" # Use custom Rust image with docker installed
+
+services:
+  - name: docker:dind  # Enable Docker-in-Docker service
+    alias: docker
+
+variables:
+  DOCKER_HOST: tcp://docker:2375/  # Set Docker host to the service address
+
+stages:  # Define the pipeline stages
+  - lint
+  - build
+  - test
+  - deploy
+
+# Cache Rust dependencies and target directory
+cache:
+  key:
+      files:
+          - Cargo.lock
+          - Cargo.toml
+  paths:
+    - target
+    - ~/.cargo
+
+# Lint and Format Checker
+lint:
+  stage: lint
+  script:
+    # Ensure rustfmt and clippy are installed
+    - rustup component add rustfmt
+    - rustup component add clippy
+    # Check code formatting
+    - cargo fmt --all -- --check
+    # Run Clippy (Rust linter)
+    - cargo clippy --all-targets --all-features -- -D warnings
+
+build:
+  stage: build
+  script:
+    - cargo build --verbose  # Build the project
+  dependencies:
+    - lint
+
+test:
+  stage: test
+  script:
+    - cargo test --workspace --verbose  # Run tests for the entire workspace
+  dependencies:
+    - build  # Ensure the build stage has completed successfully
+
+deploy:
+  stage: deploy
+  script:
+    - echo "No deployment script just yet!"
+    - docker --version  # Check Docker version
+  environment: production
+  when: manual  # Allow manual execution of the deployment job
+  only:
+    - master  # Run deployment only when we push to master

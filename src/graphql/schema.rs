@@ -1,4 +1,4 @@
-use async_graphql::{Object, Schema, EmptyMutation, EmptySubscription};
+use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 
 /// Root object for GraphQL queries.
 /// This struct defines all the queries that can be made to the API.

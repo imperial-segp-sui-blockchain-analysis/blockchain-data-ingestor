@@ -2,10 +2,10 @@ mod graphql;
 mod handlers;
 
 use actix_web::{web, App, HttpServer};
-use async_graphql::{Schema, EmptyMutation, EmptySubscription};
+use async_graphql::{EmptyMutation, EmptySubscription, Schema};
+use graphql::schema::QueryRoot;
 use std::env;
 use std::sync::Arc;
-use graphql::schema::QueryRoot;
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
@@ -15,12 +15,18 @@ async fn main() -> std::io::Result<()> {
     let schema = Schema::build(QueryRoot, EmptyMutation, EmptySubscription).finish();
     let schema = Arc::new(schema);
 
-    println!("GraphQL service running at http://localhost:{}/graphql", port);
+    println!(
+        "GraphQL service running at http://localhost:{}/graphql",
+        port
+    );
 
     HttpServer::new(move || {
         App::new()
             .app_data(web::Data::new(schema.clone()))
-            .route("/graphql", web::post().to(handlers::graphql::graphql_handler))
+            .route(
+                "/graphql",
+                web::post().to(handlers::graphql::graphql_handler),
+            )
             .route("/health", web::get().to(handlers::health::health_check))
     })
     .bind(format!("0.0.0.0:{}", port))?
