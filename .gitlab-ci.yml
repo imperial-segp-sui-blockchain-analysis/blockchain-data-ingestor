@@ -9,7 +9,7 @@ variables:
   DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
 
 stages:  # Define the pipeline stages
-  - deplot
+  - deploy
   - lint
   - build
   - test
