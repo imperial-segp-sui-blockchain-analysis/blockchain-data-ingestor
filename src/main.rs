@@ -1,5 +1,6 @@
 mod graphql;
 mod handlers;
+mod rpc;
 
 use actix_web::{web, App, HttpServer};
 use async_graphql::{EmptyMutation, EmptySubscription, Schema};
