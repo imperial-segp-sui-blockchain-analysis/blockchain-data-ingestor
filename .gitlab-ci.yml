@@ -52,7 +52,6 @@ test:
 
 deploy:
   stage: deploy
-  image: docker:19.03.13
   variables:
     DOCKER_HOST: "unix:///var/run/docker.sock" # Connect Docker CLI to DinD
     DOCKER_TLS_CERTDIR: ""          # Disable TLS for simplicity
