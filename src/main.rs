@@ -1,5 +1,4 @@
-use actix_web::{web, App, HttpServer, HttpResponse};
-use async_graphql::http::GraphQLPlaygroundConfig;
+use actix_web::{web, App, HttpServer};
 use std::env;
 use std::sync::Arc;
 
@@ -34,7 +33,7 @@ async fn main() -> std::io::Result<()> {
             // GraphQL Playground endpoint
             .route(
                 "/playground",
-                web::get().to(graphql_playground),
+                web::get().to(handlers::graphql::graphql_playground),
             )
             // Health check endpoint
             .route("/health", web::get().to(handlers::health::health_check))
@@ -42,13 +41,4 @@ async fn main() -> std::io::Result<()> {
     .bind(format!("0.0.0.0:{}", port))?
     .run()
     .await
-}
-
-/// GraphQL Playground handler function
-async fn graphql_playground() -> HttpResponse {
-    HttpResponse::Ok()
-        .content_type("text/html; charset=utf-8")
-        .body(async_graphql::http::playground_source(
-            GraphQLPlaygroundConfig::new("/graphql"),
-        ))
 }

@@ -1,6 +1,6 @@
-use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
-use crate::rpc::sui_rpc::fetch_checkpoint;
 use crate::graphql::types::sui::GraphQLSuiCheckpoint;
+use crate::rpc::sui_rpc::fetch_checkpoint;
+use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 
 #[derive(Default)]
 pub struct QueryRoot;

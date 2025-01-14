@@ -1,5 +1,8 @@
-use sui_sdk::{rpc_types::{Checkpoint, CheckpointId}, SuiClientBuilder};
 use anyhow::Result;
+use sui_sdk::{
+    rpc_types::{Checkpoint, CheckpointId},
+    SuiClientBuilder,
+};
 
 /// Fetches checkpoint data by its sequence number from the Sui RPC.
 /// # Arguments
@@ -42,7 +45,10 @@ mod tests {
             Ok(checkpoint) => {
                 // Validate the returned checkpoint
                 println!("Testnet Checkpoint retrieved: {:?}", checkpoint);
-                assert!(checkpoint.sequence_number == sequence_number, "Sequence number mismatch");
+                assert!(
+                    checkpoint.sequence_number == sequence_number,
+                    "Sequence number mismatch"
+                );
             }
             Err(err) => {
                 panic!("Function failed with error: {}", err);
@@ -63,7 +69,10 @@ mod tests {
             Ok(checkpoint) => {
                 // Validate the returned checkpoint
                 println!("Mainnet Checkpoint retrieved: {:?}", checkpoint);
-                assert!(checkpoint.sequence_number == sequence_number, "Sequence number mismatch");
+                assert!(
+                    checkpoint.sequence_number == sequence_number,
+                    "Sequence number mismatch"
+                );
             }
             Err(err) => {
                 panic!("Function failed with error: {}", err);
