@@ -1,0 +1,17 @@
+# Use the official Rust slim image as the base image
+FROM rust:1.72-slim
+
+# Set the working directory
+WORKDIR /app
+
+# Copy the source code to the container
+COPY . .
+
+# Install necessary dependencies for building the project
+RUN apt-get update && apt-get install -y pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
+
+# Build the project
+RUN cargo build --release
+
+# Set the command to run the application
+CMD ["./target/release/sui_graphql_service"]
