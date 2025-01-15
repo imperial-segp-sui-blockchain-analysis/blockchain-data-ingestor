@@ -11,8 +11,7 @@ pub async fn graphql_handler(
     req: GraphQLRequest,
 ) -> GraphQLResponse {
     // Extract and log the request body as a string without consuming req
-    if let Ok(body) = serde_json::to_string(&req.0) {
-        println!("Received GraphQL request: {}", body);
+    if let Ok(_body) = serde_json::to_string(&req.0) {
     } else {
         println!("Failed to serialize GraphQL request");
     }
