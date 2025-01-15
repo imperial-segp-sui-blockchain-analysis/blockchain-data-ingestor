@@ -7,12 +7,21 @@ variables:
   DOCKER_TAG: "backend-latest"  # You can change this to use dynamic tags like CI_COMMIT_SHA if you prefer
   DOCKER_USERNAME: fm822  # GitLab CI/CD automatically provides these variables
   DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
+  CARGO_HOME: "/cache/.cargo"
+  CARGO_TARGET_DIR: "/cache/target"
 
 stages:  # Define the pipeline stages
   - deploy
   - lint
   - build
   - test
+
+cache:
+  key: "$CI_PROJECT_NAME-cargo-cache"
+  paths:
+    - /cache/.cargo/registry/index/
+    - /cache/.cargo/registry/cache/
+    - /cache/target/
 
 
 # Lint and Format Checker
