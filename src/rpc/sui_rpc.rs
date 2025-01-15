@@ -1,6 +1,8 @@
 use eyre::Result;
 use sui_sdk::{
-    rpc_types::{Checkpoint, CheckpointId, SuiTransactionBlock},
+    rpc_types::{
+        Checkpoint, CheckpointId, SuiTransactionBlockResponse, SuiTransactionBlockResponseOptions,
+    },
     types::digests::TransactionDigest,
     SuiClientBuilder,
 };
@@ -17,7 +19,7 @@ use tokio_stream::StreamExt;
 pub async fn fetch_checkpoint_transaction_multiple(
     transaction_digests: Vec<TransactionDigest>,
     use_testnet: bool,
-) -> Result<Vec<SuiTransactionBlock>> {
+) -> Result<Vec<SuiTransactionBlockResponse>> {
     tokio_stream::iter(transaction_digests)
         .then(|digest| async move { fetch_checkpoint_transaction(digest, use_testnet).await })
         .collect::<Result<Vec<_>>>()
@@ -33,7 +35,7 @@ pub async fn fetch_checkpoint_transaction_multiple(
 pub async fn fetch_checkpoint_transaction(
     transaction_digest: TransactionDigest,
     use_testnet: bool,
-) -> Result<SuiTransactionBlock> {
+) -> Result<SuiTransactionBlockResponse> {
     // Determine the network to connect to based on `use_testnet`
     let sui_client = if use_testnet {
         SuiClientBuilder::default().build_testnet().await?
@@ -42,14 +44,17 @@ pub async fn fetch_checkpoint_transaction(
     };
 
     // Fetch the transaction data
-    let checkpoint = sui_client
+    sui_client
         .read_api()
-        .get_transaction_with_options(transaction_digest, Default::default())
-        .await?;
-
-    checkpoint
-        .transaction
-        .ok_or(eyre::eyre!("Transaction not found"))
+        .get_transaction_with_options(
+            transaction_digest,
+            SuiTransactionBlockResponseOptions {
+                show_object_changes: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|_| eyre::eyre!("Transaction not found"))
 }
 
 /// Fetches checkpoint data by its sequence number from the Sui RPC.

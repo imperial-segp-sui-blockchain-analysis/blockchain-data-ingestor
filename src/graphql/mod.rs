@@ -1,4 +1,5 @@
 pub mod schema;
 pub mod types {
-    pub mod sui;
+    pub mod primitives;
+    pub mod transaction;
 }
