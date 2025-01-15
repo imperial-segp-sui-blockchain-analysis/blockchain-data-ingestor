@@ -1,8 +1,56 @@
-use anyhow::Result;
+use eyre::Result;
 use sui_sdk::{
-    rpc_types::{Checkpoint, CheckpointId},
+    rpc_types::{Checkpoint, CheckpointId, SuiTransactionBlock},
+    types::digests::TransactionDigest,
     SuiClientBuilder,
 };
+
+use tokio_stream::StreamExt;
+
+/// Fetches multiple transactions by their transaction digest from the Sui RPC.
+/// # Arguments
+/// * `transaction_digests` - The transaction digests of each transaction to fetch.
+/// * `use_testnet` - A boolean indicating whether to connect to the testnet (true) or mainnet (false).
+/// # Returns
+/// A `Result` containing a vector of transaction data if successful or an error if the operation fails.
+/// If a single transaction fails to fetch, the entire operation will fail.
+pub async fn fetch_checkpoint_transaction_multiple(
+    transaction_digests: Vec<TransactionDigest>,
+    use_testnet: bool,
+) -> Result<Vec<SuiTransactionBlock>> {
+    tokio_stream::iter(transaction_digests)
+        .then(|digest| async move { fetch_checkpoint_transaction(digest, use_testnet).await })
+        .collect::<Result<Vec<_>>>()
+        .await
+}
+
+/// Fetches transaction data by its transaction digest from the Sui RPC.
+/// # Arguments
+/// * `transaction_digest` - The transaction digest of the transaction to fetch.
+/// * `use_testnet` - A boolean indicating whether to connect to the testnet (true) or mainnet (false).
+/// # Returns
+/// A `Result` containing the transaction data if successful or an error if the operation fails.
+pub async fn fetch_checkpoint_transaction(
+    transaction_digest: TransactionDigest,
+    use_testnet: bool,
+) -> Result<SuiTransactionBlock> {
+    // Determine the network to connect to based on `use_testnet`
+    let sui_client = if use_testnet {
+        SuiClientBuilder::default().build_testnet().await?
+    } else {
+        SuiClientBuilder::default().build_mainnet().await?
+    };
+
+    // Fetch the transaction data
+    let checkpoint = sui_client
+        .read_api()
+        .get_transaction_with_options(transaction_digest, Default::default())
+        .await?;
+
+    checkpoint
+        .transaction
+        .ok_or(eyre::eyre!("Transaction not found"))
+}
 
 /// Fetches checkpoint data by its sequence number from the Sui RPC.
 /// # Arguments
