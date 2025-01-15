@@ -14,15 +14,6 @@ stages:  # Define the pipeline stages
   - build
   - test
 
-# Cache Rust dependencies and target directory
-cache:
-  key:
-      files:
-          - Cargo.lock
-          - Cargo.toml
-  paths:
-    - target
-    - ~/.cargo
 
 # Lint and Format Checker
 lint:
