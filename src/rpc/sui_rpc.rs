@@ -88,11 +88,11 @@ pub async fn fetch_timeframe(
     use_testnet: bool,
 ) -> Result<Vec<Checkpoint>> {
     if start_timestamp_ms >= end_timestamp_ms {
-        // TODO: Return an error instead of panicking
-        panic!(
+        return Err(eyre::eyre!(
             "start_timestamp_ms ({}) must be less than end_timestamp_ms ({})",
-            start_timestamp_ms, end_timestamp_ms
-        );
+            start_timestamp_ms,
+            end_timestamp_ms
+        ));
     }
 
     // Determine the network to connect to based on `use_testnet`

@@ -5,6 +5,8 @@ use crate::{
 };
 use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 
+use eyre::Result;
+
 #[derive(Default)]
 pub struct QueryRoot;
 
@@ -14,30 +16,30 @@ impl QueryRoot {
         "Hello, SUI Blockchain!"
     }
 
-    async fn checkpoint(&self, sequence_number: u64, use_testnet: bool) -> GraphQLTransactionList {
-        let checkpoint = fetch_checkpoint(sequence_number, use_testnet)
-            .await
-            .unwrap();
+    #[allow(non_snake_case)]
+    async fn singleSnapshot(
+        &self,
+        sequence_number: u64,
+        use_testnet: bool,
+    ) -> Result<GraphQLTransactionList> {
+        let checkpoint = fetch_checkpoint(sequence_number, use_testnet).await?;
 
         // Fetch transactions from the checkpoint
         let transactions =
             fetch_checkpoint_transaction_multiple(checkpoint.transactions, use_testnet).await;
-        let transactions = transactions.unwrap();
+        let transactions = transactions?;
 
-        transactions.into() // Convert to `GraphQLTransactionList`
+        Ok(transactions.into()) // Convert to `GraphQLTransactionList`
     }
 
-    async fn checkpoints(
+    async fn snapshot(
         &self,
         start_timestamp_ms: u64,
         end_timestamp_ms: u64,
         use_testnet: bool,
-    ) -> GraphQLTransactionList {
-        let checkpoints = fetch_timeframe(start_timestamp_ms, end_timestamp_ms, use_testnet)
-            .await
-            .unwrap();
-
-        println!("Checkpoints: {:?}", checkpoints);
+    ) -> Result<GraphQLTransactionList> {
+        let checkpoints =
+            fetch_timeframe(start_timestamp_ms, end_timestamp_ms, use_testnet).await?;
 
         let transactions = checkpoints
             .into_iter()
@@ -45,12 +47,9 @@ impl QueryRoot {
             .collect();
 
         // Fetch transactions from the checkpoints
-        // TODO: Do not unwrap here, handle error properly
-        let transactions = fetch_checkpoint_transaction_multiple(transactions, use_testnet)
-            .await
-            .unwrap();
+        let transactions = fetch_checkpoint_transaction_multiple(transactions, use_testnet).await?;
 
-        transactions.into() // Convert to `GraphQLTransactionList`
+        Ok(transactions.into()) // Convert to `GraphQLTransactionList`
     }
 }
 
