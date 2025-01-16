@@ -1,9 +1,61 @@
-use anyhow::{bail, Result};
+use eyre::Result;
 use sui_sdk::{
-    rpc_types::{Checkpoint, CheckpointId},
-    types::sui_serde::BigInt,
+    rpc_types::{
+        Checkpoint, CheckpointId, SuiTransactionBlockResponse, SuiTransactionBlockResponseOptions,
+    },
+    types::{digests::TransactionDigest, sui_serde::BigInt},
     SuiClient, SuiClientBuilder,
 };
+
+use tokio_stream::StreamExt;
+
+/// Fetches multiple transactions by their transaction digest from the Sui RPC.
+/// # Arguments
+/// * `transaction_digests` - The transaction digests of each transaction to fetch.
+/// * `use_testnet` - A boolean indicating whether to connect to the testnet (true) or mainnet (false).
+/// # Returns
+/// A `Result` containing a vector of transaction data if successful or an error if the operation fails.
+/// If a single transaction fails to fetch, the entire operation will fail.
+pub async fn fetch_checkpoint_transaction_multiple(
+    transaction_digests: Vec<TransactionDigest>,
+    use_testnet: bool,
+) -> Result<Vec<SuiTransactionBlockResponse>> {
+    tokio_stream::iter(transaction_digests)
+        .then(|digest| async move { fetch_checkpoint_transaction(digest, use_testnet).await })
+        .collect::<Result<Vec<_>>>()
+        .await
+}
+
+/// Fetches transaction data by its transaction digest from the Sui RPC.
+/// # Arguments
+/// * `transaction_digest` - The transaction digest of the transaction to fetch.
+/// * `use_testnet` - A boolean indicating whether to connect to the testnet (true) or mainnet (false).
+/// # Returns
+/// A `Result` containing the transaction data if successful or an error if the operation fails.
+pub async fn fetch_checkpoint_transaction(
+    transaction_digest: TransactionDigest,
+    use_testnet: bool,
+) -> Result<SuiTransactionBlockResponse> {
+    // Determine the network to connect to based on `use_testnet`
+    let sui_client = if use_testnet {
+        SuiClientBuilder::default().build_testnet().await?
+    } else {
+        SuiClientBuilder::default().build_mainnet().await?
+    };
+
+    // Fetch the transaction data
+    sui_client
+        .read_api()
+        .get_transaction_with_options(
+            transaction_digest,
+            SuiTransactionBlockResponseOptions {
+                show_object_changes: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|_| eyre::eyre!("Transaction not found"))
+}
 
 /// Fetches checkpoint data by its sequence number from the Sui RPC.
 /// # Arguments
@@ -36,10 +88,10 @@ pub async fn fetch_timeframe(
     use_testnet: bool,
 ) -> Result<Vec<Checkpoint>> {
     if start_timestamp_ms >= end_timestamp_ms {
-        bail!(
+        // TODO: Return an error instead of panicking
+        panic!(
             "start_timestamp_ms ({}) must be less than end_timestamp_ms ({})",
-            start_timestamp_ms,
-            end_timestamp_ms
+            start_timestamp_ms, end_timestamp_ms
         );
     }
 
