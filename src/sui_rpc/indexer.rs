@@ -1,11 +1,65 @@
-use eyre::Result;
-use async_trait::async_trait;
-use sui_data_ingestion_core::{setup_single_workflow, Worker};
-use sui_types::full_checkpoint_content::CheckpointData;
+use std::{collections::HashMap, path::PathBuf};
 
+use anyhow::Result;
+use async_trait::async_trait;
+use prometheus::Registry;
+use sui_data_ingestion_core::{
+    DataIngestionMetrics, IndexerExecutor, ProgressStore, ReaderOptions, Worker, WorkerPool,
+};
+use sui_types::{
+    event::{Event, EventID},
+    full_checkpoint_content::CheckpointData,
+    messages_checkpoint::{CertifiedCheckpointSummary, CheckpointSequenceNumber},
+};
+
+use futures::Future;
+use serde::{Deserialize, Serialize};
+use tokio::sync::{
+    mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender},
+    oneshot,
+};
+
+use super::utils::{get_checkpoint_bounds, get_sui_client};
+
+// -------------------------------------------------------------------------------------------------
 // Initiall implementation copied from:
 // https://github.com/gdanezis/sui-harvest/blob/ab42e81cd9d39bad5d5c73b6c6a424d8d11fa969/src/lib.rs
-struct EventExtractWorker<F>
+pub struct ShimProgressStore(pub u64);
+
+#[async_trait]
+impl ProgressStore for ShimProgressStore {
+    async fn load(&mut self, _: String) -> Result<CheckpointSequenceNumber> {
+        Ok(self.0)
+    }
+    async fn save(&mut self, _: String, _: CheckpointSequenceNumber) -> Result<()> {
+        Ok(())
+    }
+}
+// derive serialize
+#[derive(Debug, Serialize, Deserialize)]
+pub struct EventIndex {
+    pub checkpoint_sequence_number: u64,
+    pub transaction_sequence_number: u64,
+    pub timestamp: u64,
+}
+
+impl EventIndex {
+    pub fn new(
+        checkpoint_sequence_number: u64,
+        transaction_sequence_number: u64,
+        timestamp: u64,
+    ) -> Self {
+        Self {
+            checkpoint_sequence_number,
+            transaction_sequence_number,
+            timestamp,
+        }
+    }
+}
+
+pub type EventRecord = (EventIndex, EventID, Event);
+
+pub struct EventExtractWorker<F>
 where
     F: Fn(&EventRecord) -> bool,
 {
@@ -90,7 +144,8 @@ impl<F> Worker for EventExtractWorker<F>
 where
     F: Fn(&EventRecord) -> bool + Send + Sync,
 {
-    async fn process_checkpoint(&self, checkpoint: CheckpointData) -> Result<()> {
+    type Result = anyhow::Result<()>;
+    async fn process_checkpoint<'a, 'b>(&'a self, checkpoint: &'b CheckpointData) -> Result<Result<()>> {
         let timestamp = checkpoint.checkpoint_summary.timestamp_ms;
 
         // Deconstruct checkpoint data
@@ -109,7 +164,7 @@ where
                 if tx.events.is_none() {
                     return;
                 }
-                tx.events
+                <std::option::Option<sui_types::effects::TransactionEvents> as Clone>::clone(&tx.events)
                     .unwrap()
                     .data
                     .into_iter()
@@ -137,12 +192,12 @@ where
             });
 
         // Send them to the aggregator
-        self.sender.send((checkpoint_summary, events))?;
+        self.sender.send((checkpoint_summary.clone(), events))?;
 
-        Ok(())
+        Ok(Ok(()))
     }
 }
-
+// -------------------------------------------------------------------------------------------------
 pub async fn fetch_timeframe_transactions_indexer(
         start_timestamp_ms: u64,
         end_timestamp_ms: u64,
@@ -150,14 +205,15 @@ pub async fn fetch_timeframe_transactions_indexer(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
     UnboundedReceiver<(CertifiedCheckpointSummary, Vec<EventRecord>)>,
 )> {
-        let sui_client = get_sui_client().await?;
-        let (start_idx, end_idx) = get_checkpoint_bounds(sui_client, start_timestamp_ms, end_timestamp_ms).await?;
+        let sui_client = get_sui_client().await.unwrap(); // TODO: Error handling
+        let (start_idx, end_idx) =
+            get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await.unwrap(); // TODO: Error handling
 
 		let (executor, mut receiver) = EventExtractWorker::new(
-				SuiIndexerWorker,
+				start_idx,
 				end_idx - start_idx,
                 |_| true, // Identity filter
-                "https://storage.googleapis.com/mysten-testnet-checkpoints".to_string(),
+                "https://storage.googleapis.com/mysten-testnet-checkpoints".to_string(), // TODO: Magic numbers
                 1, // TODO: Magic numbers
                 None,
                 None,

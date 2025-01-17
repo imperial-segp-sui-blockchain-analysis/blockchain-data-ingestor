@@ -5,7 +5,7 @@ use sui_sdk::{
         Checkpoint, CheckpointId, SuiTransactionBlockResponse, SuiTransactionBlockResponseOptions,
     },
     types::{digests::TransactionDigest, sui_serde::BigInt},
-    SuiClient, SuiClientBuilder,
+    SuiClient,
 };
 
 use super::utils::{get_checkpoint_bounds, get_sui_client};
