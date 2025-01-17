@@ -1,4 +1,4 @@
-use eyre::Result;
+use eyre::{OptionExt, Result};
 use futures::{stream, StreamExt};
 use sui_sdk::{
     rpc_types::{
@@ -7,6 +7,8 @@ use sui_sdk::{
     types::{digests::TransactionDigest, sui_serde::BigInt},
     SuiClient, SuiClientBuilder,
 };
+
+use super::utils::{get_checkpoint_bounds, get_sui_client};
 
 const QUERY_MAX_RESULT_LIMIT: usize = 50;
 
@@ -42,7 +44,7 @@ async fn fetch_checkpoint_multiple_limit(
 pub async fn fetch_checkpoint_transaction_multiple(
     transaction_digests: Vec<TransactionDigest>,
 ) -> Result<Vec<SuiTransactionBlockResponse>> {
-    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
+    let sui_client = get_sui_client().await?;
 
     // Chunk the transaction digests into smaller queries so that RPC does not complain
     let transaction_digests_chunks = transaction_digests
@@ -76,7 +78,7 @@ pub async fn fetch_checkpoint_transaction(
     transaction_digest: TransactionDigest,
 ) -> Result<SuiTransactionBlockResponse> {
     // Determine the network to connect to based on `use_testnet`
-    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
+    let sui_client = get_sui_client().await?;
 
     // Fetch the transaction data
     sui_client
@@ -99,7 +101,7 @@ pub async fn fetch_checkpoint_transaction(
 /// # Returns
 /// A `Result` containing the checkpoint data if successful or an error if the operation fails.
 pub async fn fetch_checkpoint(sequence_number: u64) -> Result<Checkpoint> {
-    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
+    let sui_client = get_sui_client().await?;
 
     // Fetch the checkpoint data
     let checkpoint = sui_client
@@ -129,29 +131,13 @@ pub async fn fetch_timeframe(
         ));
     }
 
-    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
+    let sui_client = get_sui_client().await?;
 
-    // Fetch the latest checkpoint sequence number
-    let latest_checkpoint = sui_client
-        .read_api()
-        .get_latest_checkpoint_sequence_number()
+    let (start_index, end_index) = get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms)
         .await?;
-
-    // Find the earliest checkpoint within the timeframe
-    let start_index = binary_search_checkpoint(&sui_client, latest_checkpoint, |checkpoint| {
-        checkpoint.timestamp_ms >= start_timestamp_ms
-    })
-    .await;
-
-    // Find the latest checkpoint within the timeframe
-    let end_index = binary_search_checkpoint(&sui_client, latest_checkpoint, |checkpoint| {
-        checkpoint.timestamp_ms > end_timestamp_ms
-    })
-    .await
-    .map(|index| index.saturating_sub(1));
-
+    
     // Collect checkpoints using pages
-    let init_cursor_u64 = start_index.unwrap_or(0);
+    let init_cursor_u64 = start_index;
     let mut checkpoints_page = sui_client
         .read_api()
         .get_checkpoints(Some(BigInt::from(init_cursor_u64)), None, false)
@@ -159,18 +145,16 @@ pub async fn fetch_timeframe(
 
     let mut checkpoints = Vec::new();
     while checkpoints_page.has_next_page {
-        // Add checkpoints untill the end index is reached
-        // @TODO: Optimize this to fetch only the required checkpoints. This might be slow for large timeframes.
         for checkpoint in checkpoints_page.data {
-            if end_index.is_some() && checkpoint.sequence_number > end_index.unwrap() {
+            if checkpoint.sequence_number > end_index {
                 break;
             }
             checkpoints.push(checkpoint);
         }
 
-        let cursor = checkpoints_page.next_cursor.unwrap();
+        let cursor = checkpoints_page.next_cursor.ok_or_eyre("fetch_timeframe: next_cursor not found")?;
 
-        if end_index.is_some() && cursor.ge(&end_index.unwrap()) {
+        if cursor.ge(&end_index) {
             break;
         }
         checkpoints_page = sui_client
@@ -180,56 +164,6 @@ pub async fn fetch_timeframe(
     }
 
     Ok(checkpoints)
-}
-
-#[allow(dead_code)]
-// Helper function to create a SuiClient based on the network type
-async fn get_sui_client(use_testnet: bool) -> Result<SuiClient> {
-    let sui_client = if use_testnet {
-        SuiClientBuilder::default().build_testnet().await?
-    } else {
-        SuiClientBuilder::default().build_mainnet().await?
-    };
-
-    Ok(sui_client)
-}
-
-// Helper function to perform binary search on checkpoints
-async fn binary_search_checkpoint<F>(
-    sui_client: &SuiClient,
-    latest_checkpoint: u64,
-    condition: F,
-) -> Option<u64>
-where
-    F: Fn(&Checkpoint) -> bool,
-{
-    let mut low = 0;
-    let mut high = latest_checkpoint;
-    let mut result = None;
-
-    while low <= high {
-        let mid = (low + high) / 2;
-        let checkpoint = sui_client
-            .read_api()
-            .get_checkpoint(CheckpointId::SequenceNumber(mid))
-            .await
-            .ok()?;
-
-        if condition(&checkpoint) {
-            result = Some(mid);
-            if mid == 0 {
-                break;
-            }
-            high = mid - 1;
-        } else {
-            if mid == latest_checkpoint {
-                break;
-            }
-            low = mid + 1;
-        }
-    }
-
-    result
 }
 
 #[cfg(test)]

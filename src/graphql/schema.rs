@@ -1,7 +1,8 @@
-use crate::rpc::sui_rpc::{fetch_checkpoint, fetch_timeframe};
+use crate::sui_rpc::indexer::fetch_timeframe_transactions_indexer;
+use crate::sui_rpc::json_rpc::{fetch_checkpoint, fetch_timeframe};
 use crate::{
     graphql::types::transaction::GraphQLTransactionList,
-    rpc::sui_rpc::fetch_checkpoint_transaction_multiple,
+    sui_rpc::json_rpc::fetch_checkpoint_transaction_multiple,
 };
 use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 
@@ -12,10 +13,6 @@ pub struct QueryRoot;
 
 #[Object]
 impl QueryRoot {
-    async fn hello(&self) -> &str {
-        "Hello, SUI Blockchain!"
-    }
-
     #[allow(non_snake_case)]
     async fn singleSnapshot(&self, sequence_number: u64) -> Result<GraphQLTransactionList> {
         let checkpoint = fetch_checkpoint(sequence_number).await?;
@@ -43,6 +40,21 @@ impl QueryRoot {
         let transactions = fetch_checkpoint_transaction_multiple(transactions).await?;
 
         Ok(transactions.into()) // Convert to `GraphQLTransactionList`
+    }
+
+
+    async fn test(
+        &self,
+        start_timestamp_ms: u64,
+        end_timestamp_ms: u64,
+    ) -> Result<u64> {
+        let (executor, reveiver) = fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms);
+        let _ = executor.await?;
+        // Print all checkpoint sequence numbers
+        while let Some((checkpoint_summary, _)) = reveiver.recv().await {
+            println!("Checkpoint sequence number: {}", checkpoint_summary.sequence_number);
+        }
+        Ok(1) 
     }
 }
 
