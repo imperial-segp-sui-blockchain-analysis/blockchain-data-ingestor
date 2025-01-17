@@ -1,4 +1,5 @@
 use eyre::Result;
+use futures::{stream, StreamExt};
 use sui_sdk::{
     rpc_types::{
         Checkpoint, CheckpointId, SuiTransactionBlockResponse, SuiTransactionBlockResponseOptions,
@@ -7,7 +8,29 @@ use sui_sdk::{
     SuiClient, SuiClientBuilder,
 };
 
-use tokio_stream::StreamExt;
+const QUERY_MAX_RESULT_LIMIT: usize = 50;
+
+async fn fetch_checkpoint_multiple_limit(
+    sui_client: &SuiClient,
+    transaction_digests: Vec<TransactionDigest>,
+) -> Result<Vec<SuiTransactionBlockResponse>> {
+    assert!(
+        transaction_digests.len() <= QUERY_MAX_RESULT_LIMIT,
+        "Cannot query more than 50 transactions in one RPC call"
+    );
+    // Fetch the transaction data
+    sui_client
+        .read_api()
+        .multi_get_transactions_with_options(
+            transaction_digests,
+            SuiTransactionBlockResponseOptions {
+                show_object_changes: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|e| eyre::eyre!(e))
+}
 
 /// Fetches multiple transactions by their transaction digest from the Sui RPC.
 /// # Arguments
@@ -18,12 +41,29 @@ use tokio_stream::StreamExt;
 /// If a single transaction fails to fetch, the entire operation will fail.
 pub async fn fetch_checkpoint_transaction_multiple(
     transaction_digests: Vec<TransactionDigest>,
-    use_testnet: bool,
 ) -> Result<Vec<SuiTransactionBlockResponse>> {
-    tokio_stream::iter(transaction_digests)
-        .then(|digest| async move { fetch_checkpoint_transaction(digest, use_testnet).await })
-        .collect::<Result<Vec<_>>>()
-        .await
+    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
+
+    // Chunk the transaction digests into smaller queries so that RPC does not complain
+    let transaction_digests_chunks = transaction_digests
+        .chunks(QUERY_MAX_RESULT_LIMIT)
+        .map(|chunk| chunk.to_vec())
+        .collect::<Vec<_>>();
+
+    // Fetch each chunk asynchronously
+    let tasks = stream::iter(transaction_digests_chunks)
+        .map(|transaction_digests_chunk| {
+            fetch_checkpoint_multiple_limit(&sui_client, transaction_digests_chunk)
+        })
+        .buffer_unordered(10)
+        .collect::<Vec<_>>()
+        .await;
+
+    // Convert Vec<Result<_>> -> Result<Vec<_>>
+    let result = tasks.into_iter().collect::<Result<Vec<_>>>()?;
+
+    // Flatten the results
+    Ok(result.into_iter().flatten().collect::<Vec<_>>())
 }
 
 /// Fetches transaction data by its transaction digest from the Sui RPC.
@@ -34,14 +74,9 @@ pub async fn fetch_checkpoint_transaction_multiple(
 /// A `Result` containing the transaction data if successful or an error if the operation fails.
 pub async fn fetch_checkpoint_transaction(
     transaction_digest: TransactionDigest,
-    use_testnet: bool,
 ) -> Result<SuiTransactionBlockResponse> {
     // Determine the network to connect to based on `use_testnet`
-    let sui_client = if use_testnet {
-        SuiClientBuilder::default().build_testnet().await?
-    } else {
-        SuiClientBuilder::default().build_mainnet().await?
-    };
+    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
 
     // Fetch the transaction data
     sui_client
@@ -63,8 +98,8 @@ pub async fn fetch_checkpoint_transaction(
 /// * `use_testnet` - A boolean indicating whether to connect to the testnet (true) or mainnet (false).
 /// # Returns
 /// A `Result` containing the checkpoint data if successful or an error if the operation fails.
-pub async fn fetch_checkpoint(sequence_number: u64, use_testnet: bool) -> Result<Checkpoint> {
-    let sui_client = get_sui_client(use_testnet).await?;
+pub async fn fetch_checkpoint(sequence_number: u64) -> Result<Checkpoint> {
+    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
 
     // Fetch the checkpoint data
     let checkpoint = sui_client
@@ -85,7 +120,6 @@ pub async fn fetch_checkpoint(sequence_number: u64, use_testnet: bool) -> Result
 pub async fn fetch_timeframe(
     start_timestamp_ms: u64,
     end_timestamp_ms: u64,
-    use_testnet: bool,
 ) -> Result<Vec<Checkpoint>> {
     if start_timestamp_ms >= end_timestamp_ms {
         return Err(eyre::eyre!(
@@ -95,8 +129,7 @@ pub async fn fetch_timeframe(
         ));
     }
 
-    // Determine the network to connect to based on `use_testnet`
-    let sui_client = get_sui_client(use_testnet).await?;
+    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
 
     // Fetch the latest checkpoint sequence number
     let latest_checkpoint = sui_client
@@ -149,6 +182,7 @@ pub async fn fetch_timeframe(
     Ok(checkpoints)
 }
 
+#[allow(dead_code)]
 // Helper function to create a SuiClient based on the network type
 async fn get_sui_client(use_testnet: bool) -> Result<SuiClient> {
     let sui_client = if use_testnet {
@@ -208,11 +242,8 @@ mod tests {
         // Define a sequence number to test
         let sequence_number = 1000;
 
-        // Use mainnet for testing
-        let use_testnet = false;
-
         // Call the function and check for success
-        match fetch_checkpoint(sequence_number, use_testnet).await {
+        match fetch_checkpoint(sequence_number).await {
             Ok(checkpoint) => {
                 // Validate the returned checkpoint
                 println!("Mainnet Checkpoint retrieved: {:?}", checkpoint);
@@ -233,11 +264,8 @@ mod tests {
         let start_timestamp_ms = 1736900000000;
         let end_timestamp_ms = 1736901000000;
 
-        // Use testnet for testing
-        let use_testnet = true;
-
         // Call the function and check for success
-        match fetch_timeframe(start_timestamp_ms, end_timestamp_ms, use_testnet).await {
+        match fetch_timeframe(start_timestamp_ms, end_timestamp_ms).await {
             Ok(checkpoints) => {
                 // Validate the returned checkpoints
                 println!("Testnet Checkpoints retrieved: {:?}", checkpoints);
