@@ -1,4 +1,5 @@
 use eyre::Result;
+use futures::{stream, StreamExt};
 use sui_sdk::{
     rpc_types::{
         Checkpoint, CheckpointId, SuiTransactionBlockResponse, SuiTransactionBlockResponseOptions,
@@ -7,7 +8,29 @@ use sui_sdk::{
     SuiClient, SuiClientBuilder,
 };
 
-use tokio_stream::StreamExt;
+const QUERY_MAX_RESULT_LIMIT: usize = 50;
+
+async fn fetch_checkpoint_multiple_limit(
+    sui_client: &SuiClient,
+    transaction_digests: Vec<TransactionDigest>,
+) -> Result<Vec<SuiTransactionBlockResponse>> {
+    assert!(
+        transaction_digests.len() <= QUERY_MAX_RESULT_LIMIT,
+        "Cannot query more than 50 transactions in one RPC call"
+    );
+    // Fetch the transaction data
+    sui_client
+        .read_api()
+        .multi_get_transactions_with_options(
+            transaction_digests,
+            SuiTransactionBlockResponseOptions {
+                show_object_changes: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|e| eyre::eyre!(e))
+}
 
 /// Fetches multiple transactions by their transaction digest from the Sui RPC.
 /// # Arguments
@@ -20,10 +43,32 @@ pub async fn fetch_checkpoint_transaction_multiple(
     transaction_digests: Vec<TransactionDigest>,
     use_testnet: bool,
 ) -> Result<Vec<SuiTransactionBlockResponse>> {
-    tokio_stream::iter(transaction_digests)
-        .then(|digest| async move { fetch_checkpoint_transaction(digest, use_testnet).await })
-        .collect::<Result<Vec<_>>>()
-        .await
+    let sui_client = if use_testnet {
+        SuiClientBuilder::default().build_testnet().await?
+    } else {
+        SuiClientBuilder::default().build_mainnet().await?
+    };
+
+    // Chunk the transaction digests into smaller queries so that RPC does not complain
+    let transaction_digests_chunks = transaction_digests
+        .chunks(QUERY_MAX_RESULT_LIMIT)
+        .map(|chunk| chunk.to_vec())
+        .collect::<Vec<_>>();
+
+    // Fetch each chunk asynchronously
+    let tasks = stream::iter(transaction_digests_chunks)
+        .map(|transaction_digests_chunk| {
+            fetch_checkpoint_multiple_limit(&sui_client, transaction_digests_chunk)
+        })
+        .buffer_unordered(10)
+        .collect::<Vec<_>>()
+        .await;
+
+    // Convert Vec<Result<_>> -> Result<Vec<_>>
+    let result = tasks.into_iter().collect::<Result<Vec<_>>>()?;
+
+    // Flatten the results
+    Ok(result.into_iter().flatten().collect::<Vec<_>>())
 }
 
 /// Fetches transaction data by its transaction digest from the Sui RPC.
