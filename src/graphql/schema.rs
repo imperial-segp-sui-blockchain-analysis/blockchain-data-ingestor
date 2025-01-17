@@ -48,10 +48,11 @@ impl QueryRoot {
         start_timestamp_ms: u64,
         end_timestamp_ms: u64,
     ) -> Result<u64> {
-        let (executor, reveiver) = fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms);
-        let _ = executor.await?;
+        println!("Fetching transactions from {} to {}", start_timestamp_ms, end_timestamp_ms);
+        let (executor, mut receiver) = fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await.unwrap();
+        let _ = executor.await;
         // Print all checkpoint sequence numbers
-        while let Some((checkpoint_summary, _)) = reveiver.recv().await {
+        while let Some((checkpoint_summary, _)) = receiver.recv().await {
             println!("Checkpoint sequence number: {}", checkpoint_summary.sequence_number);
         }
         Ok(1) 
