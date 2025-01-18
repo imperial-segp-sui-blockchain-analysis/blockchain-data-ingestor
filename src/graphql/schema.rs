@@ -24,7 +24,8 @@ impl QueryRoot {
         Ok(transactions.into()) // Convert to `GraphQLTransactionList`
     }
 
-    async fn snapshot(
+    #[allow(non_snake_case)]
+    async fn snapshotRpc(
         &self,
         start_timestamp_ms: u64,
         end_timestamp_ms: u64,
@@ -42,20 +43,27 @@ impl QueryRoot {
         Ok(transactions.into()) // Convert to `GraphQLTransactionList`
     }
 
-
-    async fn test(
-        &self,
-        start_timestamp_ms: u64,
-        end_timestamp_ms: u64,
-    ) -> Result<u64> {
-        println!("Fetching transactions from {} to {}", start_timestamp_ms, end_timestamp_ms);
-        let (executor, mut receiver) = fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await.unwrap();
-        let _ = executor.await;
+    async fn snapshot(&self, start_timestamp_ms: u64, end_timestamp_ms: u64) -> Result<u64> {
+        println!(
+            "Fetching transactions from {} to {}",
+            start_timestamp_ms, end_timestamp_ms
+        );
+        let (executor, mut receiver) =
+            fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms)
+                .await
+                .unwrap();
         // Print all checkpoint sequence numbers
-        while let Some((checkpoint_summary, _)) = receiver.recv().await {
-            println!("Checkpoint sequence number: {}", checkpoint_summary.sequence_number);
-        }
-        Ok(1) 
+        let task = tokio::spawn(async move {
+            while let Some((checkpoint_summary, _)) = receiver.recv().await {
+                println!(
+                    "Checkpoint sequence number: {}",
+                    checkpoint_summary.sequence_number
+                );
+            }
+        });
+        let _ = executor.await;
+        task.await?;
+        Ok(1)
     }
 }
 

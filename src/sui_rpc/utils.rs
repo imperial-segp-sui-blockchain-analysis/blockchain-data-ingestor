@@ -1,10 +1,13 @@
-use sui_sdk::{rpc_types::{Checkpoint, CheckpointId}, SuiClient, SuiClientBuilder};
 use eyre::{OptionExt, Result};
+use sui_sdk::{
+    rpc_types::{Checkpoint, CheckpointId},
+    SuiClient, SuiClientBuilder,
+};
 
 #[allow(dead_code)]
 // Helper function to create a SuiClient
 pub async fn get_sui_client() -> Result<SuiClient> {
-    let sui_client = SuiClientBuilder::default().build_testnet().await?;
+    let sui_client = SuiClientBuilder::default().build_mainnet().await?;
     Ok(sui_client)
 }
 
@@ -20,16 +23,18 @@ pub async fn get_checkpoint_bounds(
         .await?;
 
     // Find the earliest checkpoint within the timeframe
-    let start_index = binary_search_checkpoint(&sui_client, latest_checkpoint, |checkpoint| {
+    let start_index = binary_search_checkpoint(sui_client, latest_checkpoint, |checkpoint| {
         checkpoint.timestamp_ms >= start_timestamp_ms
     })
-    .await.ok_or_eyre("SUI UTILS: get_checkpoint_bounds failed")?;
+    .await
+    .ok_or_eyre("SUI UTILS: get_checkpoint_bounds failed")?;
 
     // Find the latest checkpoint within the timeframe
-    let end_index = binary_search_checkpoint(&sui_client, latest_checkpoint, |checkpoint| {
+    let end_index = binary_search_checkpoint(sui_client, latest_checkpoint, |checkpoint| {
         checkpoint.timestamp_ms > end_timestamp_ms
     })
-    .await.ok_or_eyre("SUI UTILS: get_checkpoint_bounds failed")?;
+    .await
+    .ok_or_eyre("SUI UTILS: get_checkpoint_bounds failed")?;
 
     Ok((start_index, end_index))
 }

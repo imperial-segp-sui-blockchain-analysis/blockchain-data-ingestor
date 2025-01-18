@@ -133,9 +133,9 @@ pub async fn fetch_timeframe(
 
     let sui_client = get_sui_client().await?;
 
-    let (start_index, end_index) = get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms)
-        .await?;
-    
+    let (start_index, end_index) =
+        get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await?;
+
     // Collect checkpoints using pages
     let init_cursor_u64 = start_index;
     let mut checkpoints_page = sui_client
@@ -149,10 +149,16 @@ pub async fn fetch_timeframe(
             if checkpoint.sequence_number > end_index {
                 break;
             }
-            checkpoints.push(checkpoint);
+            if checkpoint.timestamp_ms >= start_timestamp_ms
+                && checkpoint.timestamp_ms <= end_timestamp_ms
+            {
+                checkpoints.push(checkpoint);
+            }
         }
 
-        let cursor = checkpoints_page.next_cursor.ok_or_eyre("fetch_timeframe: next_cursor not found")?;
+        let cursor = checkpoints_page
+            .next_cursor
+            .ok_or_eyre("fetch_timeframe: next_cursor not found")?;
 
         if cursor.ge(&end_index) {
             break;
@@ -193,16 +199,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_fetch_timeframe_testnet() {
+    async fn test_fetch_timeframe_mainnet() {
         // Define start and end timestamps for the timeframe
-        let start_timestamp_ms = 1736900000000;
-        let end_timestamp_ms = 1736901000000;
+        let start_timestamp_ms = 1737218035000;
+        let end_timestamp_ms = 1737218037000;
 
         // Call the function and check for success
         match fetch_timeframe(start_timestamp_ms, end_timestamp_ms).await {
             Ok(checkpoints) => {
                 // Validate the returned checkpoints
-                println!("Testnet Checkpoints retrieved: {:?}", checkpoints);
+                println!(
+                    "{:#?}",
+                    checkpoints
+                        .iter()
+                        .map(|checkpoint| checkpoint.timestamp_ms)
+                        .collect::<Vec<_>>()
+                );
                 assert!(!checkpoints.is_empty(), "No checkpoints found");
                 assert!(
                     checkpoints.iter().all(|checkpoint| {

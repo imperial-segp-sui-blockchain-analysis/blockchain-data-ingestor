@@ -71,7 +71,7 @@ impl<F> EventExtractWorker<F>
 where
     F: Fn(&EventRecord) -> bool + Send + Sync + 'static,
 {
-    pub async fn new(
+    pub async fn initialize(
         initial: u64,
         length: u64,
         filter: F,
@@ -144,8 +144,8 @@ impl<F> Worker for EventExtractWorker<F>
 where
     F: Fn(&EventRecord) -> bool + Send + Sync,
 {
-    type Result = anyhow::Result<()>;
-    async fn process_checkpoint<'a, 'b>(&'a self, checkpoint: &'b CheckpointData) -> Result<Result<()>> {
+    type Result = ();
+    async fn process_checkpoint<'a, 'b>(&'a self, checkpoint: &'b CheckpointData) -> Result<()> {
         let timestamp = checkpoint.checkpoint_summary.timestamp_ms;
 
         // Deconstruct checkpoint data
@@ -155,70 +155,68 @@ where
             transactions,
         } = checkpoint;
 
-        // Extract all events from the checkpoint
+        // Return entire checkpoint data
         let mut events = vec![];
-        transactions
+        transactions.iter().enumerate().for_each(|(tx_seq, tx)| {
+            if tx.events.is_none() {
+                return;
+            }
+            <std::option::Option<sui_types::effects::TransactionEvents> as Clone>::clone(
+                &tx.events,
+            )
+            .unwrap()
+            .data
             .into_iter()
             .enumerate()
-            .for_each(|(tx_seq, tx)| {
-                if tx.events.is_none() {
-                    return;
-                }
-                <std::option::Option<sui_types::effects::TransactionEvents> as Clone>::clone(&tx.events)
-                    .unwrap()
-                    .data
-                    .into_iter()
-                    .enumerate()
-                    .for_each(|(event_seq, event)| {
-                        // Define the event record
-                        let record = (
-                            EventIndex::new(
-                                checkpoint_summary.sequence_number,
-                                tx_seq as u64,
-                                timestamp,
-                            ),
-                            EventID {
-                                tx_digest: *tx.transaction.digest(),
-                                event_seq: event_seq as u64,
-                            },
-                            event,
-                        );
+            .for_each(|(event_seq, event)| {
+                // Define the event record
+                let record = (
+                    EventIndex::new(checkpoint_summary.sequence_number, tx_seq as u64, timestamp),
+                    EventID {
+                        tx_digest: *tx.transaction.digest(),
+                        event_seq: event_seq as u64,
+                    },
+                    event,
+                );
 
-                        // Filter the events
-                        if (self.filter)(&record) {
-                            events.push(record);
-                        }
-                    });
+                // Filter the events
+                if (self.filter)(&record) {
+                    events.push(record);
+                }
             });
+        });
 
         // Send them to the aggregator
         self.sender.send((checkpoint_summary.clone(), events))?;
 
-        Ok(Ok(()))
+        Ok(())
     }
 }
 // -------------------------------------------------------------------------------------------------
 pub async fn fetch_timeframe_transactions_indexer(
-        start_timestamp_ms: u64,
-        end_timestamp_ms: u64,
+    start_timestamp_ms: u64,
+    end_timestamp_ms: u64,
 ) -> Result<(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
     UnboundedReceiver<(CertifiedCheckpointSummary, Vec<EventRecord>)>,
 )> {
-        let sui_client = get_sui_client().await.unwrap(); // TODO: Error handling
-        let (start_idx, end_idx) =
-            get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await.unwrap(); // TODO: Error handling
+    let sui_client = get_sui_client().await.unwrap(); // TODO: Error handling
+    let (start_idx, end_idx) =
+        get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms)
+            .await
+            .unwrap(); // TODO: Error handling
 
-		let (executor, mut receiver) = EventExtractWorker::new(
-				start_idx,
-				end_idx - start_idx,
-                |_| true, // Identity filter
-                "https://storage.googleapis.com/mysten-testnet-checkpoints".to_string(), // TODO: Magic numbers
-                1, // TODO: Magic numbers
-                None,
-                None,
-		)
-		.await?;
-		
-		Ok((executor, receiver))
+    println!("Fetched start_idx: {} and end_idx: {}", start_idx, end_idx);
+    let (executor, receiver) = EventExtractWorker::initialize(
+        start_idx,
+        end_idx - start_idx,
+        |_| true, // Identity filter
+        "https://storage.googleapis.com/mysten-mainnet-checkpoints".to_string(), // TODO: Magic numbers
+        10, // TODO: Magic numbers
+        None,
+        None,
+    )
+    .await?;
+
+    Ok((executor, receiver))
 }
