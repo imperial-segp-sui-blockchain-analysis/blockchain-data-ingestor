@@ -4,7 +4,6 @@ use sui_sdk::{
     SuiClient, SuiClientBuilder,
 };
 
-#[allow(dead_code)]
 // Helper function to create a SuiClient
 pub async fn get_sui_client() -> Result<SuiClient> {
     let sui_client = SuiClientBuilder::default().build_mainnet().await?;

@@ -54,11 +54,6 @@ impl EventExtractWorker {
         Receiver<CheckpointData>,
         oneshot::Sender<()>,
     )> {
-        assert!(
-            limit >= initial,
-            "EventExtractWorker: Limits bounds are incorrect"
-        );
-
         let (sender, receiver) = mpsc::channel::<CheckpointData>(CHANNEL_SIZE);
         let (exit_sender, exit_receiver) = oneshot::channel();
 
@@ -106,6 +101,12 @@ pub async fn fetch_timeframe_transactions_indexer(
     Receiver<CheckpointData>,
     oneshot::Sender<()>,
 )> {
+    if end_timestamp_ms < start_timestamp_ms {
+        return Err(anyhow::anyhow!(
+            "Starting timestamp must be less than or equal to end timestamp"
+        ));
+    }
+
     let sui_client = get_sui_client().await?;
     let (start_idx, end_idx) =
         get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await?;
@@ -121,4 +122,49 @@ pub async fn fetch_timeframe_transactions_indexer(
     .await?;
 
     Ok((executor, receiver, exit_sender))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_event_extract_worker_initialize() {
+        let (executor, receiver, exit_sender) =
+            EventExtractWorker::initialize(0, 10, REMOTE_URL.to_string(), NUM_THREADS, None)
+                .await
+                .unwrap();
+
+        // Ensure the receiver is empty initially
+        assert!(receiver.is_empty());
+
+        // Send the exit signal
+        exit_sender.send(()).unwrap();
+        let _ = executor.await;
+    }
+
+    #[tokio::test]
+    async fn test_fetch_timeframe_transactions_indexer() {
+        const START: u64 = 1737373456000;
+        const END: u64 = 1737373506000;
+
+        let (executor, receiver, exit_sender) = fetch_timeframe_transactions_indexer(START, END)
+            .await
+            .unwrap();
+
+        // Ensure the receiver is empty initially
+        assert!(receiver.is_empty());
+
+        // Send the exit signal
+        exit_sender.send(()).unwrap();
+
+        let _ = executor.await;
+    }
+
+    #[tokio::test]
+    async fn test_invalid_timestamps() {
+        // Assert that result is an error
+        let result = fetch_timeframe_transactions_indexer(100, 0);
+
+        assert!(result.await.is_err());
+    }
 }
