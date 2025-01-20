@@ -1,4 +1,4 @@
-use eyre::{OptionExt, Result};
+use anyhow::Result;
 use futures::{stream, StreamExt};
 use sui_sdk::{
     rpc_types::{
@@ -31,7 +31,7 @@ async fn fetch_checkpoint_multiple_limit(
             },
         )
         .await
-        .map_err(|e| eyre::eyre!(e))
+        .map_err(|_| anyhow::anyhow!("Transaction not found"))
 }
 
 /// Fetches multiple transactions by their transaction digest from the Sui RPC.
@@ -91,7 +91,7 @@ pub async fn fetch_checkpoint_transaction(
             },
         )
         .await
-        .map_err(|_| eyre::eyre!("Transaction not found"))
+        .map_err(|e| anyhow::anyhow!("Transaction not found: {:?}", e))
 }
 
 /// Fetches checkpoint data by its sequence number from the Sui RPC.
@@ -124,7 +124,7 @@ pub async fn fetch_timeframe(
     end_timestamp_ms: u64,
 ) -> Result<Vec<Checkpoint>> {
     if start_timestamp_ms >= end_timestamp_ms {
-        return Err(eyre::eyre!(
+        return Err(anyhow::anyhow!(
             "start_timestamp_ms ({}) must be less than end_timestamp_ms ({})",
             start_timestamp_ms,
             end_timestamp_ms
@@ -158,7 +158,7 @@ pub async fn fetch_timeframe(
 
         let cursor = checkpoints_page
             .next_cursor
-            .ok_or_eyre("fetch_timeframe: next_cursor not found")?;
+            .ok_or_else(|| anyhow::anyhow!("fetch_timeframe: next_cursor not found"))?;
 
         if cursor.ge(&end_index) {
             break;
