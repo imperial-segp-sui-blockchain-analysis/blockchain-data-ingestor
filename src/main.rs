@@ -30,6 +30,11 @@ async fn main() -> std::io::Result<()> {
                 "/graphql",
                 web::post().to(handlers::graphql::graphql_handler),
             )
+            // GraphQL WebSocket Subscription endpoint
+            .route(
+                "/graphql/ws",
+                web::get().to(handlers::graphql::graphql_ws_handler),
+            )
             // GraphQL Playground endpoint
             .route(
                 "/playground",

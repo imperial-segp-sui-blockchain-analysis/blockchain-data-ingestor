@@ -4,21 +4,39 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+# Web framework
 actix-web = "4.0"
+
+# GraphQL integration
 async-graphql = "5.0"
 async-graphql-actix-web = "5.0"
+
+# Asynchronous runtime and utilities
 tokio = { version = "1", features = ["full"] }
-reqwest = "0.11"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-dotenv = "0.15"
+tokio-stream = "0.1.17"
 futures = "0.3.0"
 async-trait = "0.1.83"
-prometheus = "0.13.3"
-tempfile = "3.10.1"
 
+# HTTP client
+reqwest = "0.11"
+
+# Serialization and deserialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Environment variables
+dotenv = "0.15"
+
+# Error handling
 anyhow = "1.0"
 
-sui-sdk = { git = "https://github.com/mystenlabs/sui", package = "sui-sdk", branch="mainnet"}
-sui_types = { git = "https://github.com/mystenlabs/sui", package = "sui-types"}
-sui_data_ingestion_core = { git = "https://github.com/mystenlabs/sui", package = "sui-data-ingestion-core"}
+# Monitoring and metrics
+prometheus = "0.13.3"
+
+# Temporary files
+tempfile = "3.10.1"
+
+# Sui SDK and related packages
+sui-sdk = { git = "https://github.com/mystenlabs/sui", package = "sui-sdk", branch = "mainnet" }
+sui-types = { git = "https://github.com/mystenlabs/sui", package = "sui-types" }
+sui_data_ingestion_core = { git = "https://github.com/mystenlabs/sui", package = "sui-data-ingestion-core" }
