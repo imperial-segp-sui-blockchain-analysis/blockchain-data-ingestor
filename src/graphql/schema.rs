@@ -6,7 +6,7 @@ use crate::{
 };
 use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 
-use eyre::Result;
+use anyhow::Result;
 
 #[derive(Default)]
 pub struct QueryRoot;
@@ -52,7 +52,7 @@ impl QueryRoot {
             "Fetching transactions from {} to {}",
             start_timestamp_ms, end_timestamp_ms
         );
-        let (executor, mut receiver) =
+        let (executor, mut receiver, _sender) =
             fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms)
                 .await
                 .unwrap();

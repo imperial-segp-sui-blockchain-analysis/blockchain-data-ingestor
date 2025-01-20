@@ -33,6 +33,18 @@ impl From<Vec<CheckpointData>> for GraphQLTransactionList {
     }
 }
 
+impl From<CheckpointData> for GraphQLTransactionList {
+    fn from(pt: CheckpointData) -> Self {
+        GraphQLTransactionList {
+            transactions: pt
+                .transactions
+                .into_iter()
+                .map(move |tx| (pt.checkpoint_summary.timestamp_ms, tx).into())
+                .collect(),
+        }
+    }
+}
+
 /// GraphQL representation of a Sui Transaction.
 #[derive(SimpleObject)]
 pub struct GraphQLSuiTransaction {

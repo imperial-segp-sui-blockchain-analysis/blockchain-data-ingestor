@@ -17,7 +17,6 @@ async-trait = "0.1.83"
 prometheus = "0.13.3"
 tempfile = "3.10.1"
 
-eyre = "0.6.0"
 anyhow = "1.0"
 
 sui-sdk = { git = "https://github.com/mystenlabs/sui", package = "sui-sdk", branch="mainnet"}

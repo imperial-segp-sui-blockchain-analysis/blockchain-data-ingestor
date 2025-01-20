@@ -12,9 +12,14 @@ use sui_types::{
 
 use futures::Future;
 use tokio::sync::{
-    mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender},
+    mpsc::{self, Receiver, Sender},
     oneshot,
 };
+
+const CHANNEL_SIZE: usize = 1000;
+const NUM_THREADS: usize = 5;
+const REMOTE_URL: &str = "https://storage.googleapis.com/mysten-mainnet-checkpoints";
+const CACHE_DIR: &str = "./.chk";
 
 use super::utils::{get_checkpoint_bounds, get_sui_client};
 
@@ -34,49 +39,23 @@ impl ProgressStore for ShimProgressStore {
 }
 
 pub struct EventExtractWorker {
-    sender: UnboundedSender<CheckpointData>,
+    sender: Sender<CheckpointData>,
 }
 
 impl EventExtractWorker {
     pub async fn initialize(
         initial: u64,
-        length: u64,
+        limit: u64,
         remote_store_url: String,
         concurrency: usize,
-        reader_options: Option<ReaderOptions>,
         cache_folder: Option<PathBuf>,
     ) -> Result<(
         impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-        UnboundedReceiver<CheckpointData>,
+        Receiver<CheckpointData>,
+        oneshot::Sender<()>,
     )> {
-        let (sender, mut receiver) = unbounded_channel::<CheckpointData>();
-        let (sender_out, receiver_out) = unbounded_channel::<CheckpointData>();
+        let (sender, receiver) = mpsc::channel::<CheckpointData>(CHANNEL_SIZE);
         let (exit_sender, exit_receiver) = oneshot::channel();
-
-        // Monitor checkpoint throughput and exit once we reach our target
-        tokio::spawn(async move {
-            let mut data = HashMap::new();
-            let mut next_wait_for = initial;
-            loop {
-                if let Some(checkpoint) = receiver.recv().await {
-                    data.insert(checkpoint.checkpoint_summary.sequence_number, checkpoint);
-
-                    while data.contains_key(&next_wait_for) {
-                        let data_item = data.remove(&next_wait_for).unwrap();
-                        let Ok(_) = sender_out.send(data_item) else {
-                            return;
-                        };
-                        next_wait_for += 1;
-
-                        // Exit automatically if we reach the end
-                        if next_wait_for == initial + length {
-                            exit_sender.send(()).unwrap();
-                            return;
-                        }
-                    }
-                }
-            }
-        });
 
         let worker = Self { sender };
 
@@ -93,20 +72,23 @@ impl EventExtractWorker {
             folder,
             Some(remote_store_url),
             vec![],
-            reader_options.unwrap_or_default(),
+            ReaderOptions {
+                upper_limit: Some(limit),
+                ..Default::default()
+            },
             exit_receiver,
         );
 
-        Ok((join, receiver_out))
+        Ok((join, receiver, exit_sender))
     }
 }
 
 #[async_trait]
 impl Worker for EventExtractWorker {
     type Result = ();
-    async fn process_checkpoint<'a, 'b>(&'a self, checkpoint: &'b CheckpointData) -> Result<()> {
+    async fn process_checkpoint<'b, 'c>(&'b self, checkpoint: &'c CheckpointData) -> Result<()> {
         // Push transactions to aggregator
-        self.sender.send(checkpoint.clone())?;
+        self.sender.send(checkpoint.clone()).await?;
         Ok(())
     }
 }
@@ -116,24 +98,73 @@ pub async fn fetch_timeframe_transactions_indexer(
     end_timestamp_ms: u64,
 ) -> Result<(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-    UnboundedReceiver<CheckpointData>,
+    Receiver<CheckpointData>,
+    oneshot::Sender<()>,
 )> {
-    let sui_client = get_sui_client().await.unwrap(); // TODO: Error handling
+    if end_timestamp_ms < start_timestamp_ms {
+        return Err(anyhow::anyhow!(
+            "Starting timestamp must be less than or equal to end timestamp"
+        ));
+    }
+
+    let sui_client = get_sui_client().await?;
     let (start_idx, end_idx) =
-        get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms)
-            .await
-            .unwrap(); // TODO: Error handling
+        get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await?;
 
     println!("Fetched start_idx: {} and end_idx: {}", start_idx, end_idx);
-    let (executor, receiver) = EventExtractWorker::initialize(
+    let (executor, receiver, exit_sender) = EventExtractWorker::initialize(
         start_idx,
-        end_idx - start_idx,
-        "https://storage.googleapis.com/mysten-mainnet-checkpoints".to_string(), // TODO: Magic numbers
-        10, // TODO: Magic numbers
-        None,
-        None,
+        end_idx,
+        REMOTE_URL.to_string(),
+        NUM_THREADS,
+        Some(PathBuf::from(CACHE_DIR.to_string())),
     )
     .await?;
 
-    Ok((executor, receiver))
+    Ok((executor, receiver, exit_sender))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_event_extract_worker_initialize() {
+        let (executor, receiver, exit_sender) =
+            EventExtractWorker::initialize(0, 10, REMOTE_URL.to_string(), NUM_THREADS, None)
+                .await
+                .unwrap();
+
+        // Ensure the receiver is empty initially
+        assert!(receiver.is_empty());
+
+        // Send the exit signal
+        exit_sender.send(()).unwrap();
+        let _ = executor.await;
+    }
+
+    #[tokio::test]
+    async fn test_fetch_timeframe_transactions_indexer() {
+        const START: u64 = 1737373456000;
+        const END: u64 = 1737373506000;
+
+        let (executor, receiver, exit_sender) = fetch_timeframe_transactions_indexer(START, END)
+            .await
+            .unwrap();
+
+        // Ensure the receiver is empty initially
+        assert!(receiver.is_empty());
+
+        // Send the exit signal
+        exit_sender.send(()).unwrap();
+
+        let _ = executor.await;
+    }
+
+    #[tokio::test]
+    async fn test_invalid_timestamps() {
+        // Assert that result is an error
+        let result = fetch_timeframe_transactions_indexer(100, 0);
+
+        assert!(result.await.is_err());
+    }
 }
