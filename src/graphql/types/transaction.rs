@@ -1,5 +1,6 @@
 use async_graphql::SimpleObject;
 use sui_sdk::rpc_types::SuiTransactionBlockResponse;
+use sui_types::full_checkpoint_content::{CheckpointData, CheckpointTransaction};
 
 use super::primitives::GraphQLAddress;
 
@@ -13,6 +14,21 @@ impl From<Vec<SuiTransactionBlockResponse>> for GraphQLTransactionList {
     fn from(txs: Vec<SuiTransactionBlockResponse>) -> Self {
         GraphQLTransactionList {
             transactions: txs.into_iter().map(|tx| tx.into()).collect(),
+        }
+    }
+}
+
+impl From<Vec<CheckpointData>> for GraphQLTransactionList {
+    fn from(pts: Vec<CheckpointData>) -> Self {
+        GraphQLTransactionList {
+            transactions: pts
+                .into_iter()
+                .flat_map(|pt| {
+                    pt.transactions
+                        .into_iter()
+                        .map(move |tx| (pt.checkpoint_summary.timestamp_ms, tx).into())
+                })
+                .collect(),
         }
     }
 }
@@ -35,6 +51,27 @@ impl From<SuiTransactionBlockResponse> for GraphQLSuiTransaction {
             .into_iter()
             .map(|obj| obj.object_id().into())
             .collect();
+
+        GraphQLSuiTransaction { timestamp, objects }
+    }
+}
+
+type CheckpointTimestamp = u64;
+
+impl From<(CheckpointTimestamp, CheckpointTransaction)> for GraphQLSuiTransaction {
+    fn from(pair: (CheckpointTimestamp, CheckpointTransaction)) -> Self {
+        let (timestamp, transaction) = pair;
+
+        // Extract object keys from the transaction
+        let mut objects = transaction
+            .changed_objects()
+            .map(|(obj, _)| obj.id().into())
+            .collect::<Vec<_>>();
+
+        // Fetch created objects
+        transaction.created_objects().for_each(|obj| {
+            objects.push(obj.id().into());
+        });
 
         GraphQLSuiTransaction { timestamp, objects }
     }

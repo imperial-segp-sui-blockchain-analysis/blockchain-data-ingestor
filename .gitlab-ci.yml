@@ -39,14 +39,14 @@ lint:
 build:
   stage: build
   script:
-    - cargo build --verbose  # Build the project
+    - cargo build --verbose --release # Build the project
   dependencies:
     - lint
 
 test:
   stage: test
   script:
-    - cargo test --workspace --verbose  # Run tests for the entire workspace
+    - cargo test --workspace --verbose --release # Run tests for the entire workspace
   dependencies:
     - build  # Ensure the build stage has completed successfully
 

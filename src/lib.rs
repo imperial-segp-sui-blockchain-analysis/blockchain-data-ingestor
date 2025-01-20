@@ -1,3 +1,3 @@
 pub mod graphql;
 pub mod handlers;
-pub mod rpc;
+pub mod sui_rpc;
