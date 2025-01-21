@@ -6,9 +6,7 @@ use crate::{
 };
 use anyhow::Result;
 use async_graphql::{EmptyMutation, Object, Schema, Subscription};
-use futures::stream::StreamExt;
 use futures::Stream;
-use tokio_stream::wrappers::ReceiverStream;
 
 #[derive(Default)]
 pub struct QueryRoot;
