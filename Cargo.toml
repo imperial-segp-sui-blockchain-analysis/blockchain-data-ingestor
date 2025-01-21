@@ -40,3 +40,4 @@ tempfile = "3.10.1"
 sui-sdk = { git = "https://github.com/mystenlabs/sui", package = "sui-sdk", branch = "mainnet" }
 sui-types = { git = "https://github.com/mystenlabs/sui", package = "sui-types" }
 sui_data_ingestion_core = { git = "https://github.com/mystenlabs/sui", package = "sui-data-ingestion-core" }
+async-stream = "0.3.6"

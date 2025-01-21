@@ -80,10 +80,25 @@ impl SubscriptionRoot {
             start_timestamp_ms, end_timestamp_ms
         );
 
-        let (_executor, receiver, _sender) =
+        let (executor, mut receiver, exit_sender) =
             fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await?;
 
-        let stream = ReceiverStream::new(receiver).map(|checkpoint| checkpoint.into());
+        // Wrap both the executor and the receiver into a single stream
+        let stream = async_stream::stream! {
+            // Run the executor in parallel
+            let executor_handle = tokio::spawn(async move {
+                let _ = executor.await;
+                let _ = exit_sender.send(());
+            });
+
+            // Yield items from the receiver stream
+            while let Some(checkpoint) = receiver.recv().await {
+                yield checkpoint.into(); // Convert checkpoint into GraphQLTransactionList
+            };
+
+            // Ensure the executor has finished
+            let _ = executor_handle.await;
+        };
 
         Ok(stream)
     }

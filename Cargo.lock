@@ -1404,6 +1404,7 @@ dependencies = [
  "anyhow",
  "async-graphql",
  "async-graphql-actix-web",
+ "async-stream",
  "async-trait",
  "dotenv",
  "futures",
