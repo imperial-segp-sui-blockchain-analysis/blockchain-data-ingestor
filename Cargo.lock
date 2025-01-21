@@ -1404,6 +1404,7 @@ dependencies = [
  "anyhow",
  "async-graphql",
  "async-graphql-actix-web",
+ "async-stream",
  "async-trait",
  "dotenv",
  "futures",
@@ -1416,6 +1417,7 @@ dependencies = [
  "sui-types 0.1.0 (git+https://github.com/mystenlabs/sui)",
  "tempfile",
  "tokio",
+ "tokio-stream",
 ]
 
 [[package]]

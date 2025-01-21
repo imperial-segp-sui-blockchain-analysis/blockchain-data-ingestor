@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use async_graphql::SimpleObject;
 use sui_sdk::rpc_types::SuiTransactionBlockResponse;
 use sui_types::full_checkpoint_content::{CheckpointData, CheckpointTransaction};
@@ -50,6 +52,23 @@ impl From<CheckpointData> for GraphQLTransactionList {
 pub struct GraphQLSuiTransaction {
     pub timestamp: u64,
     pub objects: Vec<GraphQLAddress>,
+}
+
+impl From<(CheckpointTransaction, SystemTime)> for GraphQLSuiTransaction {
+    fn from(data: (CheckpointTransaction, SystemTime)) -> Self {
+        let (transaction, system_time) = data;
+        let timestamp = system_time
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default() // TODO: Handle error
+            .as_millis() as u64;
+
+        let objects = transaction
+            .changed_objects()
+            .map(|(obj, _)| obj.id().into())
+            .collect();
+
+        GraphQLSuiTransaction { timestamp, objects }
+    }
 }
 
 impl From<SuiTransactionBlockResponse> for GraphQLSuiTransaction {
