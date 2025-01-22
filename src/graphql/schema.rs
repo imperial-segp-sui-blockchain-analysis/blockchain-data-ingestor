@@ -1,9 +1,5 @@
+use crate::graphql::types::transaction_list::GraphQLTransactionList;
 use crate::sui_rpc::indexer::fetch_timeframe_transactions_indexer;
-use crate::sui_rpc::json_rpc::{fetch_checkpoint, fetch_timeframe};
-use crate::{
-    graphql::types::transaction::GraphQLTransactionList,
-    sui_rpc::json_rpc::fetch_checkpoint_transaction_multiple,
-};
 use anyhow::Result;
 use async_graphql::{EmptyMutation, Object, Schema, Subscription};
 use futures::Stream;
@@ -14,28 +10,6 @@ pub struct QueryRoot;
 #[Object]
 impl QueryRoot {
     #[allow(non_snake_case)]
-    async fn singleSnapshot(&self, sequence_number: u64) -> Result<GraphQLTransactionList> {
-        let checkpoint = fetch_checkpoint(sequence_number).await?;
-        let transactions = fetch_checkpoint_transaction_multiple(checkpoint.transactions).await?;
-        Ok(transactions.into())
-    }
-
-    #[allow(non_snake_case)]
-    async fn snapshotRpc(
-        &self,
-        start_timestamp_ms: u64,
-        end_timestamp_ms: u64,
-    ) -> Result<GraphQLTransactionList> {
-        let checkpoints = fetch_timeframe(start_timestamp_ms, end_timestamp_ms).await?;
-        let transactions = checkpoints
-            .into_iter()
-            .flat_map(|chckpoint| chckpoint.transactions)
-            .collect();
-
-        let transactions = fetch_checkpoint_transaction_multiple(transactions).await?;
-        Ok(transactions.into())
-    }
-
     async fn snapshot(
         &self,
         start_timestamp_ms: u64,
