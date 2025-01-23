@@ -17,9 +17,10 @@ use tokio::sync::{
 };
 
 const CHANNEL_SIZE: usize = 1000;
-const NUM_THREADS: usize = 5;
+const NUM_THREADS: usize = 10;
 const REMOTE_URL: &str = "https://storage.googleapis.com/mysten-mainnet-checkpoints";
-const CACHE_DIR: &str = "./.chk";
+const CACHE_DIR: &str = "/tmp/checkpoints/";
+const BATCH_SIZE: usize = 100;
 
 use super::utils::{get_checkpoint_bounds, get_sui_client};
 
@@ -74,6 +75,7 @@ impl EventExtractWorker {
             vec![],
             ReaderOptions {
                 upper_limit: Some(limit),
+                batch_size: BATCH_SIZE,
                 ..Default::default()
             },
             exit_receiver,
@@ -112,6 +114,7 @@ pub async fn fetch_timeframe_transactions_indexer(
         get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await?;
 
     println!("Fetched start_idx: {} and end_idx: {}", start_idx, end_idx);
+
     let (executor, receiver, exit_sender) = EventExtractWorker::initialize(
         start_idx,
         end_idx,
