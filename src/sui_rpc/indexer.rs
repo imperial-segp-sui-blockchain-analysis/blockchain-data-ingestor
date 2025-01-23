@@ -10,6 +10,8 @@ use sui_types::{
     full_checkpoint_content::CheckpointData, messages_checkpoint::CheckpointSequenceNumber,
 };
 
+use crate::graphql::types::transaction_list::GraphQLTransactionList;
+
 use futures::Future;
 use tokio::sync::{
     mpsc::{self, Receiver, Sender},
@@ -40,7 +42,7 @@ impl ProgressStore for ShimProgressStore {
 }
 
 pub struct EventExtractWorker {
-    sender: Sender<CheckpointData>,
+    sender: Sender<GraphQLTransactionList>,
 }
 
 impl EventExtractWorker {
@@ -52,10 +54,10 @@ impl EventExtractWorker {
         cache_folder: Option<PathBuf>,
     ) -> Result<(
         impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-        Receiver<CheckpointData>,
+        Receiver<GraphQLTransactionList>,
         oneshot::Sender<()>,
     )> {
-        let (sender, receiver) = mpsc::channel::<CheckpointData>(CHANNEL_SIZE);
+        let (sender, receiver) = mpsc::channel::<GraphQLTransactionList>(CHANNEL_SIZE);
         let (exit_sender, exit_receiver) = oneshot::channel();
 
         let worker = Self { sender };
@@ -76,6 +78,7 @@ impl EventExtractWorker {
             ReaderOptions {
                 upper_limit: Some(limit),
                 batch_size: BATCH_SIZE,
+                gc_checkpoint_files: false,
                 ..Default::default()
             },
             exit_receiver,
@@ -90,7 +93,7 @@ impl Worker for EventExtractWorker {
     type Result = ();
     async fn process_checkpoint<'b, 'c>(&'b self, checkpoint: &'c CheckpointData) -> Result<()> {
         // Push transactions to aggregator
-        self.sender.send(checkpoint.clone()).await?;
+        self.sender.send(checkpoint.clone().into()).await?;
         Ok(())
     }
 }
@@ -100,7 +103,7 @@ pub async fn fetch_timeframe_transactions_indexer(
     end_timestamp_ms: u64,
 ) -> Result<(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-    Receiver<CheckpointData>,
+    Receiver<GraphQLTransactionList>,
     oneshot::Sender<()>,
 )> {
     if end_timestamp_ms < start_timestamp_ms {

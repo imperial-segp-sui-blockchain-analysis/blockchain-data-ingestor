@@ -9,6 +9,14 @@ pub struct GraphQLTransactionList {
     pub transactions: Vec<GraphQLSuiTransaction>,
 }
 
+impl From<Vec<GraphQLTransactionList>> for GraphQLTransactionList {
+    fn from(pts: Vec<GraphQLTransactionList>) -> Self {
+        GraphQLTransactionList {
+            transactions: pts.into_iter().flat_map(|pt| pt.transactions).collect(),
+        }
+    }
+}
+
 impl From<Vec<CheckpointData>> for GraphQLTransactionList {
     fn from(pts: Vec<CheckpointData>) -> Self {
         GraphQLTransactionList {
