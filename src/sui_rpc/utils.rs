@@ -1,8 +1,14 @@
+use std::{future::Future, time::Duration};
+
 use anyhow::Result;
 use sui_sdk::{
     rpc_types::{Checkpoint, CheckpointId},
     SuiClient, SuiClientBuilder,
 };
+
+const MAX_RETRIES: usize = 5;
+const INITIAL_DELAY: Duration = Duration::from_secs(1);
+const MAX_DELAY: Duration = Duration::from_secs(16);
 
 // Helper function to create a SuiClient
 pub async fn get_sui_client() -> Result<SuiClient> {
@@ -53,9 +59,8 @@ where
 
     while low <= high {
         let mid = (low + high) / 2;
-        let checkpoint = sui_client
-            .read_api()
-            .get_checkpoint(CheckpointId::SequenceNumber(mid))
+
+        let checkpoint = get_checkpoint_with_retry(sui_client, CheckpointId::SequenceNumber(mid))
             .await
             .ok()?;
 
@@ -74,4 +79,58 @@ where
     }
 
     result
+}
+
+pub async fn get_checkpoint_with_retry(
+    sui_client: &SuiClient,
+    checkpoint_id: CheckpointId,
+) -> Result<Checkpoint> {
+    retry_with_backoff(
+        MAX_RETRIES,   // Maximum number of attempts
+        INITIAL_DELAY, // Initial delay between retries
+        MAX_DELAY,     // Maximum delay between retries
+        || async {
+            sui_client
+                .read_api()
+                .get_checkpoint(checkpoint_id)
+                .await
+                .map_err(|e| anyhow::anyhow!("Failed to fetch checkpoint: {:?}", e))
+        },
+    )
+    .await
+}
+
+// A helper function to perform exponential backoff retries
+pub async fn retry_with_backoff<F, Fut, T>(
+    max_attempts: usize,
+    initial_delay: Duration,
+    max_delay: Duration,
+    mut operation: F,
+) -> Result<T>
+where
+    F: FnMut() -> Fut + Send,
+    Fut: Future<Output = Result<T>> + Send,
+{
+    let mut attempts = 0;
+    let mut delay = initial_delay;
+
+    loop {
+        attempts += 1;
+
+        match operation().await {
+            Ok(result) => return Ok(result),
+            Err(e) if attempts < max_attempts => {
+                eprintln!(
+                    "Attempt {} failed: {}. Retrying in {:?}...",
+                    attempts, e, delay
+                );
+                tokio::time::sleep(delay).await;
+                delay = std::cmp::min(delay * 2, max_delay); // Exponential backoff
+            }
+            Err(e) => {
+                eprintln!("All {} attempts failed: {}", attempts, e);
+                return Err(e);
+            }
+        }
+    }
 }
