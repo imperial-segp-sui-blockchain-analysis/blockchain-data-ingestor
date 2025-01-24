@@ -11,10 +11,10 @@ variables:
   CARGO_TARGET_DIR: "/cache/target"
 
 stages:  # Define the pipeline stages
-  - deploy
   - lint
   - build
   - test
+  - deploy
 
 cache:
   key: "$CI_PROJECT_NAME-cargo-cache"
@@ -69,3 +69,5 @@ deploy:
   when: manual  # Allow manual execution of the deployment job
   only:
     - master  # Run deployment only when we push to master
+  dependencies:
+    - test
