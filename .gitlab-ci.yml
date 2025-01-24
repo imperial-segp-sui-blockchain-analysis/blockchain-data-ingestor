@@ -1,4 +1,4 @@
-image: "fm822/segp_blockchain_fun_and_profit:rust-docker-build-latest" # Use custom Rust image with docker installed
+image: "fm822/seg_blockchain_base:rust-docker" # Use custom Rust image with docker installed
 
 
 variables:
@@ -7,6 +7,8 @@ variables:
   DOCKER_TAG: "backend-latest"  # You can change this to use dynamic tags like CI_COMMIT_SHA if you prefer
   DOCKER_USERNAME: fm822  # GitLab CI/CD automatically provides these variables
   DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
+  CARGO_HOME: "/cache/.cargo"
+  CARGO_TARGET_DIR: "/cache/target"
 
 stages:  # Define the pipeline stages
   - deploy
@@ -14,15 +16,13 @@ stages:  # Define the pipeline stages
   - build
   - test
 
-# Cache Rust dependencies and target directory
 cache:
-  key:
-      files:
-          - Cargo.lock
-          - Cargo.toml
+  key: "$CI_PROJECT_NAME-cargo-cache"
   paths:
-    - target
-    - ~/.cargo
+    - /cache/.cargo/registry/index/
+    - /cache/.cargo/registry/cache/
+    - /cache/target/
+
 
 # Lint and Format Checker
 lint:
@@ -39,20 +39,20 @@ lint:
 build:
   stage: build
   script:
-    - cargo build --verbose  # Build the project
+    - cargo build --verbose --release # Build the project
   dependencies:
     - lint
 
 test:
   stage: test
   script:
-    - cargo test --workspace --verbose  # Run tests for the entire workspace
+    - cargo test --workspace --verbose --release # Run tests for the entire workspace
   dependencies:
     - build  # Ensure the build stage has completed successfully
 
 deploy:
   stage: deploy
-  image: "fm822/segp_blockchain_fun_and_profit:node-docker-build-latest"
+  image: "fm822/seg_blockchain_base:node-docker"
   variables:
     DOCKER_HOST: "unix:///var/run/docker.sock" # Connect Docker CLI to DinD
     DOCKER_TLS_CERTDIR: ""          # Disable TLS for simplicity
