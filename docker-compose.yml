@@ -1,0 +1,31 @@
+services:
+  rust_app:
+    image: blockchain_data_ingestor:latest
+    build:
+      context: .
+    command: ["target/release/blockchain-data-ingestor"]
+    deploy:
+      replicas: 4  # Number of replicas
+      restart_policy:
+        condition: on-failure
+    networks:
+      - app-network
+    expose:
+      - "8000"
+
+  nginx:
+      image: nginx:latest
+      ports:
+        - "8000:8000"
+      volumes:
+        - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      depends_on:
+        - rust_app
+      networks:
+        - app-network
+      expose:
+        - "8000"  # Internal port exposed for Nginx to proxy
+networks:
+  app-network:
+    driver: bridge
+

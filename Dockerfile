@@ -15,6 +15,8 @@ RUN apt-get update && apt-get install -y \
     libclang-dev \
     && rm -rf /var/lib/apt/lists/*
 
+RUN export CARGO_NET_GIT_FETCH_WITH_CLI=true
+
 # Build the project
 RUN cargo build --release
 
