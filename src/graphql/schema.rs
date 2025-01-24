@@ -25,7 +25,7 @@ impl QueryRoot {
                 .unwrap();
 
         let task = tokio::spawn(async move {
-            let mut checkpoints = vec![];
+            let mut checkpoints: Vec<GraphQLTransactionList> = vec![];
             while let Some(checkpoint) = receiver.recv().await {
                 checkpoints.push(checkpoint);
             }
@@ -65,7 +65,7 @@ impl SubscriptionRoot {
 
             // Yield items from the receiver stream
             while let Some(checkpoint) = receiver.recv().await {
-                yield checkpoint.into(); // Convert checkpoint into GraphQLTransactionList
+                yield checkpoint; // Convert checkpoint into GraphQLTransactionList
             };
 
             // Ensure the executor has finished

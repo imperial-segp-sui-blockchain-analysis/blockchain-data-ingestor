@@ -17,9 +17,10 @@ use tokio::sync::{
 };
 
 const CHANNEL_SIZE: usize = 1000;
-const NUM_THREADS: usize = 5;
+const NUM_THREADS: usize = 10;
 const REMOTE_URL: &str = "https://storage.googleapis.com/mysten-mainnet-checkpoints";
-const CACHE_DIR: &str = "./.chk";
+const CACHE_DIR: &str = "/tmp/checkpoints/";
+const BATCH_SIZE: usize = 100;
 
 use super::utils::{get_checkpoint_bounds, get_sui_client};
 
@@ -38,11 +39,17 @@ impl ProgressStore for ShimProgressStore {
     }
 }
 
-pub struct EventExtractWorker {
-    sender: Sender<CheckpointData>,
+pub struct EventExtractWorker<T>
+where
+    T: From<CheckpointData>,
+{
+    sender: Sender<T>,
 }
 
-impl EventExtractWorker {
+impl<T> EventExtractWorker<T>
+where
+    T: From<CheckpointData> + Send + Sync + 'static,
+{
     pub async fn initialize(
         initial: u64,
         limit: u64,
@@ -51,10 +58,10 @@ impl EventExtractWorker {
         cache_folder: Option<PathBuf>,
     ) -> Result<(
         impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-        Receiver<CheckpointData>,
+        Receiver<T>,
         oneshot::Sender<()>,
     )> {
-        let (sender, receiver) = mpsc::channel::<CheckpointData>(CHANNEL_SIZE);
+        let (sender, receiver) = mpsc::channel::<T>(CHANNEL_SIZE);
         let (exit_sender, exit_receiver) = oneshot::channel();
 
         let worker = Self { sender };
@@ -74,6 +81,8 @@ impl EventExtractWorker {
             vec![],
             ReaderOptions {
                 upper_limit: Some(limit),
+                batch_size: BATCH_SIZE,
+                gc_checkpoint_files: false,
                 ..Default::default()
             },
             exit_receiver,
@@ -84,21 +93,26 @@ impl EventExtractWorker {
 }
 
 #[async_trait]
-impl Worker for EventExtractWorker {
+impl<T> Worker for EventExtractWorker<T>
+where
+    T: From<CheckpointData> + Send + Sync + 'static,
+{
     type Result = ();
     async fn process_checkpoint<'b, 'c>(&'b self, checkpoint: &'c CheckpointData) -> Result<()> {
         // Push transactions to aggregator
-        self.sender.send(checkpoint.clone()).await?;
+        self.sender.send(checkpoint.clone().into()).await?;
         Ok(())
     }
 }
 // -------------------------------------------------------------------------------------------------
-pub async fn fetch_timeframe_transactions_indexer(
+pub async fn fetch_timeframe_transactions_indexer<
+    T: From<CheckpointData> + Send + Sync + 'static,
+>(
     start_timestamp_ms: u64,
     end_timestamp_ms: u64,
 ) -> Result<(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-    Receiver<CheckpointData>,
+    Receiver<T>,
     oneshot::Sender<()>,
 )> {
     if end_timestamp_ms < start_timestamp_ms {
@@ -112,6 +126,7 @@ pub async fn fetch_timeframe_transactions_indexer(
         get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await?;
 
     println!("Fetched start_idx: {} and end_idx: {}", start_idx, end_idx);
+
     let (executor, receiver, exit_sender) = EventExtractWorker::initialize(
         start_idx,
         end_idx,
@@ -125,12 +140,16 @@ pub async fn fetch_timeframe_transactions_indexer(
 }
 #[cfg(test)]
 mod tests {
+    use crate::graphql::types::transaction_list::GraphQLTransactionList;
+
     use super::*;
+
+    type T = GraphQLTransactionList;
 
     #[tokio::test]
     async fn test_event_extract_worker_initialize() {
         let (executor, receiver, exit_sender) =
-            EventExtractWorker::initialize(0, 10, REMOTE_URL.to_string(), NUM_THREADS, None)
+            EventExtractWorker::<T>::initialize(0, 10, REMOTE_URL.to_string(), NUM_THREADS, None)
                 .await
                 .unwrap();
 
@@ -147,9 +166,10 @@ mod tests {
         const START: u64 = 1737373456000;
         const END: u64 = 1737373506000;
 
-        let (executor, receiver, exit_sender) = fetch_timeframe_transactions_indexer(START, END)
-            .await
-            .unwrap();
+        let (executor, receiver, exit_sender) =
+            fetch_timeframe_transactions_indexer::<T>(START, END)
+                .await
+                .unwrap();
 
         // Ensure the receiver is empty initially
         assert!(receiver.is_empty());
@@ -163,7 +183,7 @@ mod tests {
     #[tokio::test]
     async fn test_invalid_timestamps() {
         // Assert that result is an error
-        let result = fetch_timeframe_transactions_indexer(100, 0);
+        let result = fetch_timeframe_transactions_indexer::<T>(100, 0);
 
         assert!(result.await.is_err());
     }
