@@ -12,7 +12,14 @@ type CheckpointTimestamp = u64;
 pub struct GraphQLSuiTransaction {
     pub sender: GraphQLAddress,
     pub timestamp: CheckpointTimestamp,
-    pub objects: Vec<GraphQLAddress>,
+    // This may include unwrapped objects
+    pub new_objects: Vec<GraphQLAddress>,
+    // Objects which have been mutated but not deleted or created
+    pub mutated_objects: Vec<GraphQLAddress>,
+    // Objects which have been deleted, and can not be recovered
+    // Wrapped objects are similair to deleted objects in that they can not be directly accessed
+    // However, they can later be unwrapped and recovered
+    pub deleted_and_wrapped_objects: Vec<GraphQLAddress>,
     pub gas_report: GasReport,
 }
 
@@ -25,22 +32,33 @@ impl From<(CertifiedCheckpointSummary, CheckpointTransaction)> for GraphQLSuiTra
         let sender = transaction.clone().transaction.sender_address().into();
 
         // Extract object keys from the transaction
-        let mut objects = transaction
+        let mutated_objects = transaction
             .clone()
             .changed_objects()
-            .map(|(obj, _)| obj.id().into())
+            // FIlter out unwrapped objects or created objects
+            .filter_map(|(obj, new)| new.map(|_| obj.id().into()))
             .collect::<Vec<_>>();
 
         // Fetch created objects
-        transaction.created_objects().for_each(|obj| {
-            objects.push(obj.id().into());
-        });
+        let new_objects = transaction
+            .created_objects()
+            .map(|obj| obj.id().into())
+            .collect::<Vec<_>>();
+
+        let deleted_and_wrapped_objects = transaction
+            .removed_object_refs_post_version()
+            .map(|(obj, _, _)| obj.into())
+            .collect::<Vec<_>>();
 
         GraphQLSuiTransaction {
             sender,
             timestamp,
-            objects,
+            new_objects,
+            mutated_objects,
+            deleted_and_wrapped_objects,
             gas_report,
         }
     }
 }
+
+// TODO: Make sure to write unit tests to ensure that we properly parse object data from the transaction
