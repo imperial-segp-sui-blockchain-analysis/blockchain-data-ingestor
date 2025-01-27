@@ -134,3 +134,80 @@ where
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::sync::{Arc, Mutex};
+
+    struct MockOperation {
+        pub attempts: Arc<Mutex<usize>>,
+    }
+
+    impl MockOperation {
+        fn new() -> Self {
+            Self {
+                attempts: Arc::new(Mutex::new(0)),
+            }
+        }
+
+        async fn successful_operation(&self) -> Result<()> {
+            let mut attempts = self.attempts.lock().unwrap();
+            *attempts += 1;
+            Ok(())
+        }
+
+        async fn failing_operation(&self) -> Result<()> {
+            let mut attempts = self.attempts.lock().unwrap();
+            *attempts += 1;
+            Err(anyhow::anyhow!("Operation failed"))
+        }
+
+        async fn eventually_successful_operation(&self) -> Result<()> {
+            let mut attempts = self.attempts.lock().unwrap();
+            *attempts += 1;
+            if *attempts < 3 {
+                Err(anyhow::anyhow!("Operation failed"))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_retry_backoff_successful() {
+        let operation = MockOperation::new();
+        let result = retry_with_backoff(5, Duration::from_secs(1), Duration::from_secs(16), || {
+            operation.successful_operation()
+        })
+        .await;
+
+        assert!(result.is_ok());
+        assert_eq!(*operation.attempts.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_retry_backoff_failing() {
+        let operation = MockOperation::new();
+        let result = retry_with_backoff(5, Duration::from_secs(1), Duration::from_secs(16), || {
+            operation.failing_operation()
+        })
+        .await;
+
+        assert!(result.is_err());
+        assert_eq!(*operation.attempts.lock().unwrap(), 5);
+    }
+
+    #[tokio::test]
+    async fn test_retry_backoff_eventually_successful() {
+        let operation = MockOperation::new();
+        let result = retry_with_backoff(5, Duration::from_secs(1), Duration::from_secs(16), || {
+            operation.eventually_successful_operation()
+        })
+        .await;
+
+        assert!(result.is_ok());
+        assert_eq!(*operation.attempts.lock().unwrap(), 3);
+    }
+}
