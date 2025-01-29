@@ -34,5 +34,3 @@ impl From<(CertifiedCheckpointSummary, CheckpointTransaction)> for GraphQLSuiTra
         }
     }
 }
-
-// TODO: Make sure to write unit tests to ensure that we properly parse object data from the transaction

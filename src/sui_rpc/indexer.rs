@@ -153,10 +153,8 @@ mod tests {
                 .await
                 .unwrap();
 
-        // Ensure the receiver is empty initially
         assert!(receiver.is_empty());
 
-        // Send the exit signal
         exit_sender.send(()).unwrap();
         let _ = executor.await;
     }
@@ -171,10 +169,8 @@ mod tests {
                 .await
                 .unwrap();
 
-        // Ensure the receiver is empty initially
         assert!(receiver.is_empty());
 
-        // Send the exit signal
         exit_sender.send(()).unwrap();
 
         let _ = executor.await;
@@ -182,7 +178,6 @@ mod tests {
 
     #[tokio::test]
     async fn test_invalid_timestamps() {
-        // Assert that result is an error
         let result = fetch_timeframe_transactions_indexer::<T>(100, 0);
 
         assert!(result.await.is_err());
