@@ -10,7 +10,6 @@ const MAX_RETRIES: usize = 5;
 const INITIAL_DELAY: Duration = Duration::from_secs(1);
 const MAX_DELAY: Duration = Duration::from_secs(16);
 
-// Helper function to create a SuiClient
 pub async fn get_sui_client() -> Result<SuiClient> {
     let sui_client = SuiClientBuilder::default().build_mainnet().await?;
     Ok(sui_client)
@@ -21,7 +20,6 @@ pub async fn get_checkpoint_bounds(
     start_timestamp_ms: u64,
     end_timestamp_ms: u64,
 ) -> Result<(u64, u64)> {
-    // Fetch the latest checkpoint sequence number
     let latest_checkpoint = sui_client
         .read_api()
         .get_latest_checkpoint_sequence_number()
@@ -44,7 +42,6 @@ pub async fn get_checkpoint_bounds(
     Ok((start_index, end_index))
 }
 
-// Helper function to perform binary search on checkpoints
 async fn binary_search_checkpoint<F>(
     sui_client: &SuiClient,
     latest_checkpoint: u64,
@@ -85,18 +82,13 @@ pub async fn get_checkpoint_with_retry(
     sui_client: &SuiClient,
     checkpoint_id: CheckpointId,
 ) -> Result<Checkpoint> {
-    retry_with_backoff(
-        MAX_RETRIES,   // Maximum number of attempts
-        INITIAL_DELAY, // Initial delay between retries
-        MAX_DELAY,     // Maximum delay between retries
-        || async {
-            sui_client
-                .read_api()
-                .get_checkpoint(checkpoint_id)
-                .await
-                .map_err(|e| anyhow::anyhow!("Failed to fetch checkpoint: {:?}", e))
-        },
-    )
+    retry_with_backoff(MAX_RETRIES, INITIAL_DELAY, MAX_DELAY, || async {
+        sui_client
+            .read_api()
+            .get_checkpoint(checkpoint_id)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to fetch checkpoint: {:?}", e))
+    })
     .await
 }
 

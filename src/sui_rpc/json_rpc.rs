@@ -26,7 +26,6 @@ async fn fetch_checkpoint_multiple_limit(
         transaction_digests.len() <= QUERY_MAX_RESULT_LIMIT,
         "Cannot query more than 50 transactions in one RPC call"
     );
-    // Fetch the transaction data
     sui_client
         .read_api()
         .multi_get_transactions_with_options(
@@ -58,7 +57,6 @@ pub async fn fetch_checkpoint_transaction_multiple(
         .map(|chunk| chunk.to_vec())
         .collect::<Vec<_>>();
 
-    // Fetch each chunk asynchronously
     let tasks = stream::iter(transaction_digests_chunks)
         .map(|transaction_digests_chunk| {
             fetch_checkpoint_multiple_limit(&sui_client, transaction_digests_chunk)
@@ -67,10 +65,8 @@ pub async fn fetch_checkpoint_transaction_multiple(
         .collect::<Vec<_>>()
         .await;
 
-    // Convert Vec<Result<_>> -> Result<Vec<_>>
     let result = tasks.into_iter().collect::<Result<Vec<_>>>()?;
 
-    // Flatten the results
     Ok(result.into_iter().flatten().collect::<Vec<_>>())
 }
 
@@ -83,10 +79,8 @@ pub async fn fetch_checkpoint_transaction_multiple(
 pub async fn fetch_checkpoint_transaction(
     transaction_digest: TransactionDigest,
 ) -> Result<SuiTransactionBlockResponse> {
-    // Determine the network to connect to based on `use_testnet`
     let sui_client = get_sui_client().await?;
 
-    // Fetch the transaction data
     sui_client
         .read_api()
         .get_transaction_with_options(
@@ -109,7 +103,6 @@ pub async fn fetch_checkpoint_transaction(
 pub async fn fetch_checkpoint(sequence_number: u64) -> Result<Checkpoint> {
     let sui_client = get_sui_client().await?;
 
-    // Fetch the checkpoint data
     let checkpoint = sui_client
         .read_api()
         .get_checkpoint(CheckpointId::SequenceNumber(sequence_number))
@@ -142,7 +135,6 @@ pub async fn fetch_timeframe(
     let (start_index, end_index) =
         get_checkpoint_bounds(&sui_client, start_timestamp_ms, end_timestamp_ms).await?;
 
-    // Collect checkpoints using pages
     let init_cursor_u64 = start_index;
     let mut checkpoints_page = sui_client
         .read_api()
@@ -180,18 +172,15 @@ pub async fn fetch_timeframe(
 
 #[cfg(test)]
 mod tests {
-    use super::*; // Import the function to be tested
-    use tokio; // Required for asynchronous tests
+    use super::*;
+    use tokio;
 
     #[tokio::test]
     async fn test_fetch_checkpoint_mainnet() {
-        // Define a sequence number to test
         let sequence_number = 1000;
 
-        // Call the function and check for success
         match fetch_checkpoint(sequence_number).await {
             Ok(checkpoint) => {
-                // Validate the returned checkpoint
                 println!("Mainnet Checkpoint retrieved: {:?}", checkpoint);
                 assert!(
                     checkpoint.sequence_number == sequence_number,
@@ -206,14 +195,11 @@ mod tests {
 
     #[tokio::test]
     async fn test_fetch_timeframe_mainnet() {
-        // Define start and end timestamps for the timeframe
         let start_timestamp_ms = 1737218035000;
         let end_timestamp_ms = 1737218037000;
 
-        // Call the function and check for success
         match fetch_timeframe(start_timestamp_ms, end_timestamp_ms).await {
             Ok(checkpoints) => {
-                // Validate the returned checkpoints
                 println!(
                     "{:#?}",
                     checkpoints
