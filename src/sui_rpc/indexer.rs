@@ -127,6 +127,12 @@ pub async fn fetch_timeframe_transactions_indexer<
 
     println!("Fetched start_idx: {} and end_idx: {}", start_idx, end_idx);
 
+    if end_idx < start_idx {
+        return Err(anyhow::anyhow!(
+            "No transactions found in the given timeframe"
+        ));
+    }
+
     let (executor, receiver, exit_sender) = EventExtractWorker::initialize(
         start_idx,
         end_idx,
@@ -181,5 +187,30 @@ mod tests {
         let result = fetch_timeframe_transactions_indexer::<T>(100, 0);
 
         assert!(result.await.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_empty_timeframe() {
+        let result = fetch_timeframe_transactions_indexer::<T>(1737373456060, 1737373456120).await;
+
+        assert!(result.is_err());
+        assert!(result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("No transactions found in the given timeframe"));
+
+        let result = fetch_timeframe_transactions_indexer::<T>(1737373456120, 1737373456200).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_edge_bound() {
+        let result = fetch_timeframe_transactions_indexer::<T>(1737373456198, 1737373456200).await;
+
+        assert!(result.is_ok());
+
+        let result = fetch_timeframe_transactions_indexer::<T>(1737373456199, 1737373456199).await;
+        assert!(result.is_ok());
     }
 }
