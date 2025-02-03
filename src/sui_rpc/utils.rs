@@ -39,7 +39,9 @@ pub async fn get_checkpoint_bounds(
     .await
     .ok_or_else(|| anyhow::anyhow!("SUI UTILS: get_checkpoint_bounds failed"))?;
 
-    Ok((start_index, end_index))
+    // Fix off by one-error, we want to cut off any checkpoints whose
+    // timestamp is larger than end_timestamp_ms
+    Ok((start_index, end_index - 1))
 }
 
 async fn binary_search_checkpoint<F>(
