@@ -1,6 +1,6 @@
 services:
   rust_app:
-    image: blockchain_data_ingestor:latest
+    image: fm822/segp_blockchain_fun_and_profit:ingestor
     build:
       context: .
     command: ["target/release/blockchain-data-ingestor"]
