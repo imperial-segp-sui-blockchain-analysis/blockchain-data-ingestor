@@ -20,9 +20,7 @@ impl QueryRoot {
             start_timestamp_ms, end_timestamp_ms
         );
         let (executor, mut receiver, _sender) =
-            fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms)
-                .await
-                .unwrap();
+            fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await?;
 
         let task = tokio::spawn(async move {
             let mut checkpoints: Vec<GraphQLTransactionList> = vec![];
