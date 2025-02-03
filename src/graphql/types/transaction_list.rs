@@ -3,7 +3,7 @@ use sui_types::full_checkpoint_content::CheckpointData;
 
 use super::transaction::GraphQLSuiTransaction;
 
-/// GraphQL representation of a list of Sui Transactions (Sui checpoint).
+/// GraphQL representation of a list of Sui Transactions (Sui checkpoint).
 #[derive(SimpleObject)]
 pub struct GraphQLTransactionList {
     pub transactions: Vec<GraphQLSuiTransaction>,

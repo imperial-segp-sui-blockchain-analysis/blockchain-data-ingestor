@@ -20,9 +20,7 @@ impl QueryRoot {
             start_timestamp_ms, end_timestamp_ms
         );
         let (executor, mut receiver, _sender) =
-            fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms)
-                .await
-                .unwrap();
+            fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await?;
 
         let task = tokio::spawn(async move {
             let mut checkpoints: Vec<GraphQLTransactionList> = vec![];
@@ -55,20 +53,16 @@ impl SubscriptionRoot {
         let (executor, mut receiver, exit_sender) =
             fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await?;
 
-        // Wrap both the executor and the receiver into a single stream
         let stream = async_stream::stream! {
-            // Run the executor in parallel
             let executor_handle = tokio::spawn(async move {
                 let _ = executor.await;
                 let _ = exit_sender.send(());
             });
 
-            // Yield items from the receiver stream
             while let Some(checkpoint) = receiver.recv().await {
-                yield checkpoint; // Convert checkpoint into GraphQLTransactionList
+                yield checkpoint;
             };
 
-            // Ensure the executor has finished
             let _ = executor_handle.await;
         };
 
@@ -80,4 +74,77 @@ pub type AppSchema = Schema<QueryRoot, EmptyMutation, SubscriptionRoot>;
 
 pub fn create_schema() -> AppSchema {
     Schema::build(QueryRoot, EmptyMutation, SubscriptionRoot).finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_graphql::Request;
+    use tokio_stream::StreamExt;
+
+    const TEST_START_TIMESTAMP_MS: u64 = 1704067200000; // Jan 1, 2024, 00:00:00 UTC
+    const TEST_END_TIMESTAMP_MS: u64 = 1704067201000; // Jan 1, 2024, 00:00:01 UTC
+
+    #[tokio::test]
+    async fn test_snapshot_query() {
+        let schema = create_schema();
+
+        let query = format!(
+            "{{
+                snapshot(startTimestampMs: {}, endTimestampMs: {}) {{
+                    transactions {{ timestamp }}
+                }}
+            }}",
+            TEST_START_TIMESTAMP_MS, TEST_END_TIMESTAMP_MS
+        );
+
+        let response = schema.execute(Request::new(query)).await;
+
+        assert!(response.is_ok(), "Query execution failed");
+        let data = response.data.into_json().unwrap();
+        println!("Response data: {:?}", data);
+
+        assert!(
+            data["snapshot"]["transactions"].is_array(),
+            "Transactions should be an array"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_transaction_stream_subscription() {
+        let schema = create_schema();
+
+        let subscription = format!(
+            "subscription {{
+                transactionStream(startTimestampMs: {}, endTimestampMs: {}) {{
+                    transactions {{ timestamp }}
+                }}
+            }}",
+            TEST_START_TIMESTAMP_MS, TEST_END_TIMESTAMP_MS
+        );
+
+        let mut stream = schema.execute_stream(Request::new(subscription));
+
+        let mut received_items = 0;
+        while let Some(response) = stream.next().await {
+            assert!(response.is_ok(), "Stream response failed");
+            let data = response.data.into_json().unwrap();
+            println!("Stream response data: {:?}", data);
+
+            assert!(
+                data["transactionStream"].is_object(),
+                "Transaction stream item should be an object"
+            );
+            received_items += 1;
+
+            if received_items > 5 {
+                break;
+            }
+        }
+
+        assert!(
+            received_items > 0,
+            "No items received from the subscription"
+        );
+    }
 }
