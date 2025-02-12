@@ -9,12 +9,17 @@ variables:
   DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
   CARGO_HOME: "/cache/.cargo"
   CARGO_TARGET_DIR: "/cache/target"
+  DOCKER_STACK: "my_stack"
+  SSH_USER: "gitlab-runner"
+  SSH_HOST: "cloud-vm-44-10"
+
 
 stages:  # Define the pipeline stages
   - lint
   - build
   - test
   - deploy
+  - docker_swarm
 
 cache:
   key: "$CI_PROJECT_NAME-cargo-cache"
@@ -70,3 +75,24 @@ deploy:
     - master  # Run deployment only when we push to master
   dependencies:
     - test
+
+
+update_image_docker_swarm:
+  stage: docker_swarm
+  script:
+    # Setup SSH key
+    # Create SSH directory and set correct permissions
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    # SSH into the VM and execute multiple commands
+    - ssh -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST << 'EOF'
+        echo "SSH connection successful"
+        docker pull "fm822/segp_blockchain_fun_and_profit:$TAG"
+        sudo docker service update --image "fm822/segp_blockchain_fun_and_profit:$TAG" "${STACK}_${DOCKER_TAG}"
+      EOF
+  environment: production
+  when: manual  # Allow manual execution of the deployment job
+  only:
+    - master  # Run deployment only when we push to master
+
