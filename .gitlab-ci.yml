@@ -9,7 +9,7 @@ variables:
   DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
   CARGO_HOME: "/cache/.cargo"
   CARGO_TARGET_DIR: "/cache/target"
-  DOCKER_STACK: "my_stack"
+  STACK: "my_stack"
   SSH_USER: "gitlab-runner"
   SSH_HOST: "cloud-vm-44-10"
 
