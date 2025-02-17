@@ -78,6 +78,7 @@ deploy:
 
 
 update_image_docker_swarm:
+  image: linuxserver/openssh-server
   stage: docker_swarm
   script:
     # Setup SSH key
@@ -86,13 +87,15 @@ update_image_docker_swarm:
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
     - chmod 600 ~/.ssh/id_rsa
     # SSH into the VM and execute multiple commands
-    - ssh -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST << 'EOF'
-        echo "SSH connection successful"
-        docker pull "fm822/segp_blockchain_fun_and_profit:$TAG"
-        sudo docker service update --image "fm822/segp_blockchain_fun_and_profit:$TAG" "${STACK}_${DOCKER_TAG}"
-      EOF
+    - OUTPUT=$(ssh -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST "
+        echo 'SSH connection successful';
+        sudo docker pull fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG;
+        sudo docker service update --force --image fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG ${STACK}_frontend
+      ")
+    - echo "$OUTPUT"
   environment: production
   when: manual  # Allow manual execution of the deployment job
   only:
     - master  # Run deployment only when we push to master
+
 
