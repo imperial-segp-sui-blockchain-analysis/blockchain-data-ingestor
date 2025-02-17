@@ -90,7 +90,7 @@ update_image_docker_swarm:
     - OUTPUT=$(ssh -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST "
         echo 'SSH connection successful';
         sudo docker pull fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG;
-        sudo docker service update --force --image fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG ${STACK}_frontend
+        sudo docker service update --force --image fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG ${STACK}_ingestor-worker
       ")
     - echo "$OUTPUT"
   environment: production
