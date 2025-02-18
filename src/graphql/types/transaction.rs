@@ -10,6 +10,7 @@ type CheckpointTimestamp = u64;
 /// GraphQL representation of a Sui Transaction.
 #[derive(SimpleObject)]
 pub struct GraphQLSuiTransaction {
+    pub transaction_id: String,
     pub sender: GraphQLAddress,
     pub timestamp: CheckpointTimestamp,
     pub objects: GraphQLSuiObjects,
@@ -24,9 +25,12 @@ impl From<(CertifiedCheckpointSummary, CheckpointTransaction)> for GraphQLSuiTra
         let gas_report = summary.into();
         let sender = transaction.clone().transaction.sender_address().into();
 
-        let objects = transaction.into();
+        let objects = transaction.clone().into();
+
+        let transaction_id = transaction.transaction.digest().to_string();
 
         GraphQLSuiTransaction {
+            transaction_id,
             sender,
             timestamp,
             objects,
