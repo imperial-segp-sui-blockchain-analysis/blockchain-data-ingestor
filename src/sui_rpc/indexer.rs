@@ -1,10 +1,10 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use anyhow::Result;
 use async_trait::async_trait;
 use prometheus::Registry;
 use sui_data_ingestion_core::{
-    DataIngestionMetrics, IndexerExecutor, ProgressStore, ReaderOptions, Worker, WorkerPool,
+    DataIngestionMetrics, IndexerExecutor, ReaderOptions, ShimProgressStore, Worker, WorkerPool
 };
 use sui_types::{
     full_checkpoint_content::CheckpointData, messages_checkpoint::CheckpointSequenceNumber,
@@ -20,30 +20,19 @@ const CHANNEL_SIZE: usize = 1000;
 const NUM_THREADS: usize = 10;
 const REMOTE_URL: &str = "https://storage.googleapis.com/mysten-mainnet-checkpoints";
 const CACHE_DIR: &str = "/tmp/checkpoints/";
-const BATCH_SIZE: usize = 100;
+const BATCH_SIZE: usize = 64;
 
 use super::utils::{get_checkpoint_bounds, get_sui_client};
 
 // -------------------------------------------------------------------------------------------------
 // Initiall implementation copied from:
 // https://github.com/gdanezis/sui-harvest/blob/ab42e81cd9d39bad5d5c73b6c6a424d8d11fa969/src/lib.rs
-pub struct ShimProgressStore(pub u64);
-
-#[async_trait]
-impl ProgressStore for ShimProgressStore {
-    async fn load(&mut self, _: String) -> Result<CheckpointSequenceNumber> {
-        Ok(self.0)
-    }
-    async fn save(&mut self, _: String, _: CheckpointSequenceNumber) -> Result<()> {
-        Ok(())
-    }
-}
 
 pub struct EventExtractWorker<T>
 where
     T: From<CheckpointData>,
 {
-    sender: Sender<T>,
+    sender: Sender<(u64, T)>,
 }
 
 impl<T> EventExtractWorker<T>
@@ -59,12 +48,38 @@ where
     ) -> Result<(
         impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
         Receiver<T>,
-        oneshot::Sender<()>,
     )> {
-        let (sender, receiver) = mpsc::channel::<T>(CHANNEL_SIZE);
+        let (sender_worker, mut receiver_worker) = mpsc::channel::<(u64, T)>(CHANNEL_SIZE);
+        let (sender_out, recevier_out) = mpsc::channel::<T>(CHANNEL_SIZE);
         let (exit_sender, exit_receiver) = oneshot::channel();
 
-        let worker = Self { sender };
+        // Monitor checkpoint throughput and exit once we reach our target
+        tokio::spawn(async move {
+            let mut data = HashMap::new();
+            let mut next_wait_for = initial;
+            loop {
+                if let Some((sequence, checkpoint)) = receiver_worker.recv().await {
+                    data.insert(sequence, checkpoint);
+
+                    while data.contains_key(&next_wait_for) {
+                        let data_item = data.remove(&next_wait_for).unwrap();
+                        let Ok(_) = sender_out.send(data_item).await else {
+                            return;
+                        };
+                        next_wait_for += 1;
+
+                        // Exit automatically if we reach the end
+                        if next_wait_for == limit {
+                            println!("Reached limit: {}", limit);
+                            exit_sender.send(()).unwrap();
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+
+        let worker = Self { sender: sender_worker };
 
         // Also make a custom executor
         let metrics = DataIngestionMetrics::new(&Registry::new());
@@ -80,15 +95,15 @@ where
             Some(remote_store_url),
             vec![],
             ReaderOptions {
-                upper_limit: Some(limit),
                 batch_size: BATCH_SIZE,
                 gc_checkpoint_files: false,
+                // upper_limit: Some(limit),
                 ..Default::default()
             },
             exit_receiver,
         );
 
-        Ok((join, receiver, exit_sender))
+        Ok((join, recevier_out))
     }
 }
 
@@ -99,8 +114,10 @@ where
 {
     type Result = ();
     async fn process_checkpoint<'b, 'c>(&'b self, checkpoint: &'c CheckpointData) -> Result<()> {
+        let sequence = checkpoint.checkpoint_summary.sequence_number;
+        
         // Push transactions to aggregator
-        self.sender.send(checkpoint.clone().into()).await?;
+        self.sender.send((sequence, checkpoint.clone().into())).await?;
         Ok(())
     }
 }
@@ -112,8 +129,7 @@ pub async fn fetch_timeframe_transactions_indexer<
     end_timestamp_ms: u64,
 ) -> Result<(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-    Receiver<T>,
-    oneshot::Sender<()>,
+    Receiver<T>
 )> {
     if end_timestamp_ms < start_timestamp_ms {
         return Err(anyhow::anyhow!(
@@ -132,8 +148,7 @@ pub async fn fetch_timeframe_transactions_indexer<
             "No transactions found in the given timeframe"
         ));
     }
-
-    let (executor, receiver, exit_sender) = EventExtractWorker::initialize(
+    let (executor, receiver) = EventExtractWorker::initialize(
         start_idx,
         end_idx,
         REMOTE_URL.to_string(),
@@ -142,7 +157,7 @@ pub async fn fetch_timeframe_transactions_indexer<
     )
     .await?;
 
-    Ok((executor, receiver, exit_sender))
+    Ok((executor, receiver))
 }
 #[cfg(test)]
 mod tests {
@@ -154,14 +169,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_event_extract_worker_initialize() {
-        let (executor, receiver, exit_sender) =
+        let (executor, receiver) =
             EventExtractWorker::<T>::initialize(0, 10, REMOTE_URL.to_string(), NUM_THREADS, None)
                 .await
                 .unwrap();
 
         assert!(receiver.is_empty());
 
-        exit_sender.send(()).unwrap();
         let _ = executor.await;
     }
 
@@ -170,14 +184,12 @@ mod tests {
         const START: u64 = 1737373456000;
         const END: u64 = 1737373506000;
 
-        let (executor, receiver, exit_sender) =
+        let (executor, receiver) =
             fetch_timeframe_transactions_indexer::<T>(START, END)
                 .await
                 .unwrap();
 
         assert!(receiver.is_empty());
-
-        exit_sender.send(()).unwrap();
 
         let _ = executor.await;
     }

@@ -19,7 +19,7 @@ impl QueryRoot {
             "Fetching transactions from {} to {}",
             start_timestamp_ms, end_timestamp_ms
         );
-        let (executor, mut receiver, _sender) =
+        let (executor, mut receiver) =
             fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await?;
 
         let task = tokio::spawn(async move {
@@ -50,13 +50,12 @@ impl SubscriptionRoot {
             start_timestamp_ms, end_timestamp_ms
         );
 
-        let (executor, mut receiver, exit_sender) =
+        let (executor, mut receiver) =
             fetch_timeframe_transactions_indexer(start_timestamp_ms, end_timestamp_ms).await?;
 
         let stream = async_stream::stream! {
             let executor_handle = tokio::spawn(async move {
                 let _ = executor.await;
-                let _ = exit_sender.send(());
             });
 
             while let Some(checkpoint) = receiver.recv().await {
