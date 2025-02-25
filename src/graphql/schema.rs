@@ -29,7 +29,6 @@ impl QueryRoot {
         let task = tokio::spawn(async move {
             let mut checkpoints: Vec<GraphQLTransactionList> = vec![];
             while let Some(checkpoint) = receiver.recv().await {
-                println!("Received checkpoint: {:?}", checkpoint.transactions.len());
                 checkpoints.push(checkpoint);
             }
             checkpoints
