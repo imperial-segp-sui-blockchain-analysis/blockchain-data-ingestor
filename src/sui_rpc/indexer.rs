@@ -69,7 +69,7 @@ where
                         next_wait_for += 1;
 
                         // Exit automatically if we reach the end
-                        if next_wait_for == limit {
+                        if next_wait_for >= limit {
                             println!("Reached limit: {}", limit);
                             exit_sender.send(()).unwrap();
                             return;
@@ -99,7 +99,7 @@ where
             ReaderOptions {
                 batch_size: BATCH_SIZE,
                 gc_checkpoint_files: false,
-                // upper_limit: Some(limit),
+                upper_limit: Some(limit + BATCH_SIZE as u64),
                 ..Default::default()
             },
             exit_receiver,
@@ -117,7 +117,6 @@ where
     type Result = ();
     async fn process_checkpoint<'b, 'c>(&'b self, checkpoint: &'c CheckpointData) -> Result<()> {
         let sequence = checkpoint.checkpoint_summary.sequence_number;
-
         // Push transactions to aggregator
         self.sender
             .send((sequence, checkpoint.clone().into()))
@@ -188,13 +187,21 @@ mod tests {
         const START: u64 = 1737373456000;
         const END: u64 = 1737373506000;
 
-        let (executor, receiver) = fetch_timeframe_transactions_indexer::<T>(START, END)
+        let (executor, mut receiver) = fetch_timeframe_transactions_indexer::<T>(START, END)
             .await
             .unwrap();
 
-        assert!(receiver.is_empty());
-
         let _ = executor.await;
+
+        // Check if we have received any transactions
+        assert!(!receiver.is_empty());
+        while let Some(chk) = receiver.recv().await {
+            // Ensure that each timestamp is in the correct range
+            assert!(chk
+                .transactions
+                .iter()
+                .all(|tx| { tx.timestamp >= START && tx.timestamp <= END }));
+        }
     }
 
     #[tokio::test]
