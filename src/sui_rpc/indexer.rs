@@ -1,10 +1,13 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 use anyhow::Result;
 use async_trait::async_trait;
 use prometheus::Registry;
 use sui_data_ingestion_core::{
-    DataIngestionMetrics, IndexerExecutor, ReaderOptions, ShimProgressStore, Worker, WorkerPool
+    DataIngestionMetrics, IndexerExecutor, ReaderOptions, ShimProgressStore, Worker, WorkerPool,
 };
 use sui_types::{
     full_checkpoint_content::CheckpointData, messages_checkpoint::CheckpointSequenceNumber,
@@ -79,7 +82,9 @@ where
             }
         });
 
-        let worker = Self { sender: sender_worker };
+        let worker = Self {
+            sender: sender_worker,
+        };
 
         // Also make a custom executor
         let metrics = DataIngestionMetrics::new(&Registry::new());
@@ -115,9 +120,11 @@ where
     type Result = ();
     async fn process_checkpoint<'b, 'c>(&'b self, checkpoint: &'c CheckpointData) -> Result<()> {
         let sequence = checkpoint.checkpoint_summary.sequence_number;
-        
+
         // Push transactions to aggregator
-        self.sender.send((sequence, checkpoint.clone().into())).await?;
+        self.sender
+            .send((sequence, checkpoint.clone().into()))
+            .await?;
         Ok(())
     }
 }
@@ -129,7 +136,7 @@ pub async fn fetch_timeframe_transactions_indexer<
     end_timestamp_ms: u64,
 ) -> Result<(
     impl Future<Output = Result<HashMap<String, CheckpointSequenceNumber>>>,
-    Receiver<T>
+    Receiver<T>,
 )> {
     if end_timestamp_ms < start_timestamp_ms {
         return Err(anyhow::anyhow!(
@@ -184,10 +191,9 @@ mod tests {
         const START: u64 = 1737373456000;
         const END: u64 = 1737373506000;
 
-        let (executor, receiver) =
-            fetch_timeframe_transactions_indexer::<T>(START, END)
-                .await
-                .unwrap();
+        let (executor, receiver) = fetch_timeframe_transactions_indexer::<T>(START, END)
+            .await
+            .unwrap();
 
         assert!(receiver.is_empty());
 
