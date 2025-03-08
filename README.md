@@ -56,55 +56,88 @@ This project is a web service written in Rust that exposes a GraphQL API for que
 ## Project Structure
 
 - **`src/main.rs`**: The main application file containing the GraphQL schema and web server logic.
+- **`src/sui_rpc/indexer.rs`**: Processing logic which reach outs to the SUI S3 Bucket and formats checkpoint data
+- **`src/graphql/schema.rs`**: Defines GraphQL schema options, including querying and subscriptions
+- **`src/graphql/types/`**: Defines GraphQL types and implementations from CheckpointData, modify this to add more types or information
 - **`Dockerfile`**: Instructions for building the Docker image.
 
 ## GraphQL Queries
 
 ### Example Queries
 
-#### `hello`
+#### `Checkpoint Query`
 A simple query to test the API:
 ```graphql
-query {
-  hello
-}
-```
-Response:
-```json
-{
-  "data": {
-    "hello": "Hello, SUI Blockchain!"
+query SuiDataQuery {
+  snapshot(startTimestampMs:1737373456199, endTimestampMs:1737373466200 ) {
+    transactions {
+      transactionId
+      timestamp
+    }
   }
 }
 ```
 
-#### `sui_account_balance`
-Placeholder query for fetching a SUI account balance:
+Response:
 ```graphql
-query {
-  suiAccountBalance(account: "example_account")
-}
-```
-Response:
-```json
 {
   "data": {
-    "suiAccountBalance": "Placeholder balance for account: example_account"
+    "snapshot": {
+      "transactions": [
+        {
+          "transactionId": "AnWNCiqWsFymMT1oNrMdtWn4ySYNx2MoiZpthCesNnQ9",
+          "timestamp": 1737373456199
+        },
+        ...
+      ]
+    }
   }
 }
 ```
 
-## Contributing
+### `Subscription`
+Make a subscription over websockets
+```graphql
+subscription SuiSubscription {
+  transactionStream(startTimestampMs:1737373456199, endTimestampMs:1737373456500) {
+    transactions {
+      transactionId
+      timestamp
+      gasReport {
+        rollingStorageCost
+      }
+    }
+  }
+}
+```
 
-Contributions are welcome! Feel free to submit a pull request or file an issue to improve this project.
-
-## License
-
-This project is licensed under the MIT License. See the `LICENSE` file for details.
+Response:
+```graphql
+{
+  "data": {
+    "transactionStream": {
+      "transactions": [
+        {
+          "transactionId": "AnWNCiqWsFymMT1oNrMdtWn4ySYNx2MoiZpthCesNnQ9",
+          "timestamp": 1737373456199,
+          "gasReport": {
+            "rollingStorageCost": 133844053651600
+          }
+        },
+        ...
+      ]
+    }
+  }
+}
+{
+  "data": {
+    ...
+  }
+}
+```
 
 ## Acknowledgments
 
 - [Async-GraphQL](https://github.com/async-graphql/async-graphql)
 - [Actix Web](https://github.com/actix/actix-web)
 - SUI Blockchain documentation
-
