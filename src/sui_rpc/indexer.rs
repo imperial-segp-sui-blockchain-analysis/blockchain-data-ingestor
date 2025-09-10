@@ -90,7 +90,7 @@ where
         let worker_pool = WorkerPool::new(worker, "workflow".to_string(), concurrency);
         executor.register(worker_pool).await?;
 
-        let folder = cache_folder.unwrap_or_else(|| tempfile::tempdir().unwrap().into_path());
+        let folder = cache_folder.unwrap_or_else(|| tempfile::tempdir().unwrap().keep());
 
         let join = executor.run(
             folder,

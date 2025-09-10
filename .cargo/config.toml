@@ -1,0 +1,6 @@
+# .cargo/config.toml
+[env]
+ROCKSDB_LIB_DIR = "/usr/local/lib"
+ROCKSDB_INCLUDE_DIR = "/usr/local/include"
+
+

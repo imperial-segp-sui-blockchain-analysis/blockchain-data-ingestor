@@ -37,7 +37,7 @@ prometheus = "0.13.3"
 tempfile = "3.10.1"
 
 # Sui SDK and related packages
-sui-sdk = { git = "https://github.com/mystenlabs/sui", package = "sui-sdk", branch = "mainnet" }
-sui-types = { git = "https://github.com/mystenlabs/sui", package = "sui-types" }
-sui_data_ingestion_core = { git = "https://github.com/mystenlabs/sui", package = "sui-data-ingestion-core" }
+sui-sdk = { git = "https://github.com/mystenlabs/sui", package = "sui-sdk", rev = "4658fb"}
+sui-types = { git = "https://github.com/mystenlabs/sui", package = "sui-types", rev = "4658fb"}
+sui_data_ingestion_core = { git = "https://github.com/mystenlabs/sui", package = "sui-data-ingestion-core", rev = "4658fb"}
 async-stream = "0.3.6"
