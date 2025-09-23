@@ -3,4 +3,11 @@
 ROCKSDB_LIB_DIR = "/usr/local/lib"
 ROCKSDB_INCLUDE_DIR = "/usr/local/include"
 
-
+[target.x86_64-unknown-linux-gnu]
+rustflags = [
+  "-C", "link-arg=-lbz2",
+  "-C", "link-arg=-lsnappy",
+  "-C", "link-arg=-llz4",
+  "-C", "link-arg=-lzstd",
+  "-C", "link-arg=-lz"
+]

@@ -1,25 +1,13 @@
-image: "fm822/seg_blockchain_base:rust-docker" # Use custom Rust image with docker installed
-
 
 variables:
-  DOCKER_REGISTRY: "docker.io"
-  DOCKER_IMAGE: "fm822/segp_blockchain_fun_and_profit"  # Change this to your Docker Hub username and image name
-  DOCKER_TAG: "ingestor"  # You can change this to use dynamic tags like CI_COMMIT_SHA if you prefer
-  DOCKER_USERNAME: fm822  # GitLab CI/CD automatically provides these variables
-  DOCKER_PASSWORD: $CI_REGISTRY_PASS  # GitLab CI/CD automatically provides these variables
   CARGO_HOME: "/cache/.cargo"
   CARGO_TARGET_DIR: "/cache/target"
-  STACK: "my_stack"
-  SSH_USER: "gitlab-runner"
-  SSH_HOST: "cloud-vm-44-10"
 
 
 stages:  # Define the pipeline stages
   - lint
   - build
   - test
-  - deploy
-  - docker_swarm
 
 cache:
   key: "$CI_PROJECT_NAME-cargo-cache"
@@ -54,48 +42,3 @@ test:
     - cargo test --workspace --verbose --release # Run tests for the entire workspace
   dependencies:
     - build  # Ensure the build stage has completed successfully
-
-deploy:
-  stage: deploy
-  image: "fm822/seg_blockchain_base:node-docker"
-  variables:
-    DOCKER_HOST: "unix:///var/run/docker.sock" # Connect Docker CLI to DinD
-    DOCKER_BUILDKIT: 1
-  script:
-    - echo "Logging in to Docker registry..."
-    - echo "$DOCKER_PASSWORD" | docker login $DOCKER_REGISTRY -u "$DOCKER_USERNAME" --password-stdin
-    - echo "Building Docker image..."
-    - docker buildx build -t $DOCKER_IMAGE:$DOCKER_TAG .
-    - echo "Image built successfully."
-    - docker push $DOCKER_IMAGE:$DOCKER_TAG
-
-  environment: production
-  when: manual  # Allow manual execution of the deployment job
-  only:
-    - master  # Run deployment only when we push to master
-  dependencies:
-    - test
-
-
-update_image_docker_swarm:
-  image: linuxserver/openssh-server
-  stage: docker_swarm
-  script:
-    # Setup SSH key
-    # Create SSH directory and set correct permissions
-    - mkdir -p ~/.ssh
-    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
-    - chmod 600 ~/.ssh/id_rsa
-    # SSH into the VM and execute multiple commands
-    - OUTPUT=$(ssh -o StrictHostKeyChecking=no $SSH_USER@$SSH_HOST "
-        echo 'SSH connection successful';
-        sudo docker pull fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG;
-        sudo docker service update --force --image fm822/segp_blockchain_fun_and_profit:$DOCKER_TAG ${STACK}_ingestor-worker
-      ")
-    - echo "$OUTPUT"
-  environment: production
-  when: manual  # Allow manual execution of the deployment job
-  only:
-    - master  # Run deployment only when we push to master
-
-
