@@ -51,6 +51,7 @@ sudo ldconfig
 
 ### Using Docker
 
+#### Build (Option 1)
 1. Build the Docker image:
    ```bash
    docker build -t blockchain_data_ingestor .
@@ -60,6 +61,12 @@ sudo ldconfig
    ```bash
    docker run -p 8000:8000 blockchain_data_ingestor
    ```
+
+#### Use Docker Hub (Option 2)
+A pre-built docker image can be found and pulled from docker hub
+```bash
+  docker pull scaraven/blockchain-data-ingestor:latest
+  ```
 
 ### Environment Variables
 
