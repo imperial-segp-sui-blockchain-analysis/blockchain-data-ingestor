@@ -1,13 +1,20 @@
+# Use official Rust image as default
+image: rust:1.88.0
 
 variables:
   CARGO_HOME: "/cache/.cargo"
   CARGO_TARGET_DIR: "/cache/target"
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
 
+services:
+  - docker:24-dind
 
 stages:  # Define the pipeline stages
   - lint
   - build
   - test
+  - publish
 
 cache:
   key: "$CI_PROJECT_NAME-cargo-cache"
@@ -42,3 +49,20 @@ test:
     - cargo test --workspace --verbose --release # Run tests for the entire workspace
   dependencies:
     - build  # Ensure the build stage has completed successfully
+
+# Docker Build and Publish
+publish:
+  stage: publish
+  image: docker:24
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA .
+    - docker build -t $CI_REGISTRY_IMAGE:latest .
+    # Login to GitLab Container Registry
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin $CI_REGISTRY
+    # Push images
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
+    - docker push $CI_REGISTRY_IMAGE:latest
+  dependencies:
+    - test
+  only:
+    - master  # Only run this job on the master branch
