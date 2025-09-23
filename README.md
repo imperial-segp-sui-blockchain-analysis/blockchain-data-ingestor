@@ -19,6 +19,18 @@ This project is a web service written in Rust that exposes a GraphQL API for que
 
 ### Installation
 
+Currently, one of the dependencies of the ingestor requires rocksdb which can take a very long time to install. Instead, we recommend building a local binary of rocksdb and linking it during compile time:
+```bash
+git clone https://github.com/facebook/rocksdb && cd rocksdb
+git checkout v8.10.0
+# Install codec deps first:
+sudo apt-get install -y libsnappy-dev zlib1g-dev libbz2-dev liblz4-dev libzstd-dev
+# Build shared lib
+make -j$(nproc) shared_lib
+sudo make install     # installs to /usr/local/lib and headers to /usr/local/include
+sudo ldconfig
+```
+
 1. Clone the repository:
    ```bash
    git clone <repository-url>
